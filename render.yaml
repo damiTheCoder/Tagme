@@ -8,7 +8,9 @@ services:
     autoDeployTrigger: commit
     dockerfilePath: ./node-red/Dockerfile
     dockerContext: ./node-red
-    healthCheckPath: /health
+    # Health check intentionally omitted: Node-RED binds to 0.0.0.0:$PORT and
+    # Render can detect the open port. /health remains available for manual
+    # checks once the flow is loaded.
     envVars:
       - key: WA_VERIFY_TOKEN
         sync: false
