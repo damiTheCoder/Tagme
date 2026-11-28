@@ -1,16 +1,13 @@
 services:
   - type: web
     name: tagly-node-red
-    runtime: docker
+    runtime: node
     plan: free
     region: frankfurt
     branch: main
     autoDeployTrigger: commit
-    dockerfilePath: ./node-red/Dockerfile
-    dockerContext: ./node-red
-    # Health check intentionally omitted: Node-RED binds to 0.0.0.0:$PORT and
-    # Render can detect the open port. /health remains available for manual
-    # checks once the flow is loaded.
+    buildCommand: npm install
+    startCommand: npx node-red --userDir node-red -p $PORT
     envVars:
       - key: WA_VERIFY_TOKEN
         sync: false
