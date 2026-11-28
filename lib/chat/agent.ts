@@ -1,0 +1,213 @@
+import "server-only";
+import { generateText, stepCountIs, type ModelMessage } from "ai";
+import { chatModel } from "@/lib/ai/model";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { buildSystemPrompt } from "@/lib/chat/prompt";
+import { createTools, type ChatBusiness } from "@/lib/chat/tools";
+
+/**
+ * Non-streaming runner for the same business agent used by the web chat.
+ *
+ * // ADAPT: Vercel AI SDK `generateText` + ChatBusiness/tools from this repo.
+ * If your canonical agent function differs, keep this signature and delegate:
+ *   runBusinessAgent({ businessId, conversationId, customerId, userMessage })
+ * The relay contract only depends on the returned `{ text, toolCalls }`.
+ *
+ * Differences from the web route, all deliberate:
+ *   - Only the text-safe tools are exposed. `start_shopping_flow` and
+ *     `show_product_catalog` render GUI cards the relay cannot deliver.
+ *   - The prompt uses the WhatsApp variant: prices must come from
+ *     search_products, and the agent writes short plain-text lists.
+ *   - The reply is returned as text instead of a UI stream.
+ */
+
+const HISTORY_LIMIT = 20;
+const MAX_STEPS = 5;
+
+/**
+ * Deterministic, business-neutral fallback. Persisted as a normal assistant
+ * message so an idempotent replay returns it instead of re-running the agent.
+ */
+export const SAFE_AGENT_FALLBACK =
+  "Sorry — I'm having trouble right now. The business owner has been notified and will get back to you shortly.";
+
+export type BusinessAgentResult = {
+  text: string;
+  /** Tool names only — safe to log; never log tool inputs (may contain PII). */
+  toolCalls: string[];
+  /** True when generateText/fallback derivation failed and we returned SAFE_AGENT_FALLBACK. */
+  degraded?: boolean;
+};
+
+type ToolResultLike = {
+  toolName: string;
+  output: unknown;
+};
+
+export async function runBusinessAgent(opts: {
+  businessId: string;
+  conversationId: string;
+  customerId: string;
+  userMessage: string;
+  /** WhatsApp relay idempotency key; optional so web chat is unchanged. */
+  metaMessageId?: string | null;
+}): Promise<BusinessAgentResult> {
+  const { businessId, conversationId, customerId, userMessage } = opts;
+  const metaMessageId = opts.metaMessageId?.trim() || null;
+  const supabase = createAdminClient();
+
+  // LIMITATION: only the last 20 text turns are replayed. Tool results and
+  // order state are not. TODO: for order-aware WhatsApp flows, persist a compact
+  // order summary (last order id, status, total) into the prompt or a
+  // side-channel.
+  const [{ data: businessRow, error: businessError }, { data: customer }, { data: history, error: historyError }] =
+    await Promise.all([
+      supabase
+        .from("businesses")
+        .select("id, name, description, hours, policies, currency")
+        .eq("id", businessId)
+        .maybeSingle(),
+      supabase
+        .from("customers")
+        .select("id, name, phone")
+        .eq("id", customerId)
+        .eq("business_id", businessId)
+        .maybeSingle(),
+      supabase
+        .from("messages")
+        .select("role, content")
+        .eq("conversation_id", conversationId)
+        .in("role", ["user", "assistant"])
+        .order("created_at", { ascending: false })
+        .limit(HISTORY_LIMIT),
+    ]);
+
+  if (businessError) throw new Error(businessError.message);
+  if (historyError) throw new Error(historyError.message);
+  if (!businessRow) throw new Error("Business not found for agent run.");
+
+  const business = businessRow as ChatBusiness;
+
+  const chronological = (history ?? []).slice().reverse();
+  const modelMessages: ModelMessage[] = chronological
+    .filter(
+      (m) =>
+        (m.role === "user" || m.role === "assistant") &&
+        typeof m.content === "string" &&
+        m.content.trim() !== "" &&
+        m.content.trim() !== " "
+    )
+    .map((m) => ({
+      role: m.role as "user" | "assistant",
+      content: m.content.trim(),
+    }));
+
+  // The endpoint inserts the inbound message before calling this helper. Guard
+  // against a timing/read-replica miss so the newest turn is never lost.
+  const last = modelMessages[modelMessages.length - 1];
+  if (!last || last.role !== "user" || last.content !== userMessage) {
+    modelMessages.push({ role: "user", content: userMessage });
+  }
+
+  const allTools = createTools({
+    business,
+    conversationId,
+    customerId,
+    customer: {
+      name: customer?.name ?? null,
+      phone: customer?.phone ?? null,
+    },
+    metaMessageId,
+  });
+
+  // Text-safe subset for WhatsApp. Keep this list explicit so a future GUI-only
+  // tool cannot leak into the relay by accident.
+  const tools = {
+    get_business_info: allTools.get_business_info,
+    search_products: allTools.search_products,
+    create_order: allTools.create_order,
+    escalate_to_owner: allTools.escalate_to_owner,
+  };
+
+  try {
+    const result = await generateText({
+      model: chatModel(),
+      system: buildSystemPrompt(
+        business,
+        [],
+        customer?.name ?? null,
+        "whatsapp"
+      ),
+      messages: modelMessages,
+      tools,
+      stopWhen: stepCountIs(MAX_STEPS),
+      maxRetries: 1,
+    });
+
+    const toolCalls = result.steps.flatMap((step) =>
+      step.toolCalls.map((call) => call.toolName)
+    );
+
+    let text = (result.text ?? "").trim();
+    if (!text) {
+      text = fallbackFromToolResults(result.steps, business.currency);
+    }
+    if (!text) {
+      throw new Error("Agent returned no text and no usable tool result.");
+    }
+
+    return { text, toolCalls };
+  } catch (error) {
+    // Never leave the customer with silence: return a deterministic fallback
+    // that the route persists and an idempotent replay can return.
+    console.error("[agent] degraded fallback", {
+      business_id: businessId,
+      conversation_id: conversationId,
+      message_id: metaMessageId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return { text: SAFE_AGENT_FALLBACK, toolCalls: [], degraded: true };
+  }
+}
+
+/**
+ * Deterministic fallbacks for tool-only turns. These are derived from the real
+ * tool output (never invented). The model normally writes its own sentence;
+ * this only runs when the provider returns empty text.
+ */
+function fallbackFromToolResults(
+  steps: ReadonlyArray<{ toolResults: ToolResultLike[] }>,
+  currency: string
+): string {
+  const results = steps.flatMap((step) => step.toolResults);
+
+  for (let i = results.length - 1; i >= 0; i -= 1) {
+    const { toolName, output } = results[i];
+
+    if (toolName === "create_order") {
+      const out = output as {
+        ok?: boolean;
+        error?: string;
+        total?: number | string;
+        currency?: string;
+      } | null;
+      if (out?.ok) {
+        return `Your order has been sent for confirmation. Total: ${out.currency ?? currency} ${out.total}.`;
+      }
+      if (out?.error) return out.error;
+    }
+
+    if (toolName === "escalate_to_owner") {
+      return "I've passed this to the business owner — they'll get back to you shortly.";
+    }
+
+    if (toolName === "search_products" && Array.isArray(output) && output.length > 0) {
+      const lines = (output as Array<{ name?: string; price?: number | string }>)
+        .slice(0, 5)
+        .map((p) => `${p.name ?? "Item"} — ${currency} ${p.price ?? ""}`.trim());
+      return lines.join("\n");
+    }
+  }
+
+  return "";
+}

@@ -96,7 +96,7 @@ export function ShareLinkDialog({ url, triggerLabel = "Share your link" }: { url
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="h-10 w-10 p-0 rounded-xl sm:h-10 sm:w-auto sm:px-4 sm:py-2 sm:rounded-xl">
+        <Button className="h-10 w-10 p-0 rounded-full sm:h-10 sm:w-auto sm:px-4 sm:py-2 sm:rounded-full">
           <Share2 size={16} />
           <span className="hidden sm:inline">{triggerLabel}</span>
         </Button>

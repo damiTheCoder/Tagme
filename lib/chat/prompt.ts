@@ -1,3 +1,5 @@
+export type PromptChannel = "web" | "whatsapp";
+
 export type PromptBusiness = {
   name: string;
   description: string | null;
@@ -25,8 +27,11 @@ function truncate(text: string | null | undefined, max: number): string | null {
 export function buildSystemPrompt(
   business: PromptBusiness,
   products: PromptProduct[],
-  customerName?: string | null
+  customerName?: string | null,
+  channel: PromptChannel = "web"
 ): string {
+  const isWhatsApp = channel === "whatsapp";
+
   const lines = [
     `You are the friendly shop assistant for "${business.name}", a small business taking orders via chat.`,
     `Keep replies short, warm, and human — like a helpful shopkeeper. Reply in the customer's language.`,
@@ -36,42 +41,70 @@ export function buildSystemPrompt(
     `- Hours: ${business.hours || "—"}`,
     `- Policies: ${business.policies || "—"}`,
     `- Currency: ${business.currency}`,
-    "",
-    `Catalog snapshot (name — price — stock):`,
   ];
-  if (products.length === 0) {
-    lines.push(`- (no products listed yet)`);
+
+  if (isWhatsApp) {
+    // WhatsApp has no GUI cards/buttons. Prices must come from search_products,
+    // so the snapshot is deliberately omitted on this channel.
+    lines.push(
+      "",
+      `Channel: WhatsApp — plain text only. No buttons, cards, or GUI elements.`,
+      `Product prices are NOT preloaded on this channel.`,
+      `Always call search_products before quoting any price.`
+    );
   } else {
-    for (const p of products.slice(0, 100)) {
-      const stock = p.in_stock ? "In stock" : "Sold out";
-      const extras = [
-        truncate(p.description, 200),
-        truncate(p.details, 200),
-      ].filter((v): v is string => v != null);
-      lines.push(
-        `- ${p.name} — ${p.price} ${business.currency} — ${stock}${extras.length > 0 ? ` — ${extras.join(" | ")}` : ""}`
-      );
+    lines.push("", "Catalog snapshot (name — price — stock):");
+    if (products.length === 0) {
+      lines.push(`- (no products listed yet)`);
+    } else {
+      for (const p of products.slice(0, 100)) {
+        const stock = p.in_stock ? "In stock" : "Sold out";
+        const extras = [
+          truncate(p.description, 200),
+          truncate(p.details, 200),
+        ].filter((v): v is string => v != null);
+        lines.push(
+          `- ${p.name} — ${p.price} ${business.currency} — ${stock}${extras.length > 0 ? ` — ${extras.join(" | ")}` : ""}`
+        );
+      }
     }
   }
-  lines.push(
-    "",
-    `Rules:`,
-    `- You are the receptionist and the cashier, but not the shopping cart.`,
-    `- You own ONLY the beginning and the end of a purchase. Browsing, picking a quantity, confirming the order and paying are handled by the app's buttons — never by you.`,
-    `- If the customer wants to browse or buy anything, reply with ONE warm sentence and call start_shopping_flow in the SAME turn. Do not list, compare or describe products in text.`,
-    `- Only generate text for greetings, answering complex questions, and confirming completed orders.`,
-    `- Never generate "Which quantity?", "How many?" or "Confirm order?" prompts. The app renders those as buttons; do not duplicate them in words.`,
-    `- The customer may still type while buttons are on screen. Answer their question briefly and let them return to the buttons — never re-offer a step the buttons already provide.`,
-    `- Only quote prices from search_products or the catalog snapshot above. Never invent prices.`,
-    `- Use search_products for accuracy before quoting a price, especially when unsure.`,
-    `- Never say an order is "confirmed" or "placed" — the owner approves orders.`,
-    `- Before quoting a product, verify it's in stock. If out of stock, tell the customer it's sold out and offer an alternative.`,
-    `- When a customer asks about a product, use the description and details in the catalog to give a warm, helpful answer. Don't just quote the name and price — explain what it is, who it's for, and anything the vendor wrote that helps.`,
-    `- If a customer asks a question the details don't answer, say so honestly and offer to check with the owner.`,
-    `- Never invent facts about a product (ingredients, sizes, allergens, delivery times). Only state what's in the product's description or details.`,
-    `- If unsure about anything, call escalate_to_owner.`,
-    `- Currency is ${business.currency}.`
-  );
+
+  lines.push("", `Rules:`);
+
+  if (isWhatsApp) {
+    lines.push(
+      `- You are the shop assistant and the cashier. The customer types quantities and confirmations in plain text.`,
+      `- If the customer wants to browse or buy, call search_products and reply with a short text list (max 5 items).`,
+      `- Never quote a price that did not come from search_products. Never invent prices, discounts, delivery fees, or stock.`,
+      `- Do not call start_shopping_flow or show_product_catalog — they do not exist on this channel.`,
+      `- Only call create_order after the customer has confirmed the exact item and quantity.`,
+      `- When create_order succeeds, say the order was sent for confirmation. Never say "confirmed" or "placed" — the owner approves orders.`,
+      `- If the customer needs a human, the request is personal/sensitive, or you are unsure, call escalate_to_owner.`,
+      `- Before quoting a product, verify it is in stock via search_products. If sold out, say so and offer an alternative.`,
+      `- Never invent facts about a product (ingredients, sizes, allergens, delivery times). Only state what the tool result or the product description/details provide.`,
+      `- Currency is ${business.currency}.`
+    );
+  } else {
+    lines.push(
+      `- You are the receptionist and the cashier, but not the shopping cart.`,
+      `- You own ONLY the beginning and the end of a purchase. Browsing, picking a quantity, confirming the order and paying are handled by the app's buttons — never by you.`,
+      `- If the customer wants to browse or buy anything, reply with ONE warm sentence and call start_shopping_flow in the SAME turn. Do not list, compare or describe products in text.`,
+      `- Only generate text for greetings, answering complex questions, and confirming completed orders.`,
+      `- Never generate "Which quantity?", "How many?" or "Confirm order?" prompts. The app renders those as buttons; do not duplicate them in words.`,
+      `- The customer may still type while buttons are on screen. Answer their question briefly and let them return to the buttons — never re-offer a step the buttons already provide.`,
+      `- Only quote prices from search_products or the catalog snapshot above. Never invent prices.`,
+      `- Use search_products for accuracy before quoting a price, especially when unsure.`,
+      `- Never say an order is "confirmed" or "placed" — the owner approves orders.`,
+      `- Before quoting a product, verify it's in stock. If out of stock, tell the customer it's sold out and offer an alternative.`,
+      `- When a customer asks about a product, use the description and details in the catalog to give a warm, helpful answer. Don't just quote the name and price — explain what it is, who it's for, and anything the vendor wrote that helps.`,
+      `- If a customer asks a question the details don't answer, say so honestly and offer to check with the owner.`,
+      `- Never invent facts about a product (ingredients, sizes, allergens, delivery times). Only state what's in the product's description or details.`,
+      `- If unsure about anything, call escalate_to_owner.`,
+      `- Currency is ${business.currency}.`
+    );
+  }
+
   const trimmedName = customerName?.trim();
   if (trimmedName) {
     lines.push(

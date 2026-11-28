@@ -19,7 +19,14 @@ export type OrderItemInput = { product_id: string; quantity: number };
 
 export type CreateOrderResult =
   | { ok: false; error: string }
-  | { ok: true; order_id: string; total: number; currency: string };
+  | {
+      ok: true;
+      order_id: string;
+      total: number;
+      currency: string;
+      /** True when an existing order was returned for the same meta message. */
+      idempotent?: boolean;
+    };
 
 // Fail loudly instead of hanging: every DB round-trip races an 8s timeout so
 // pool stalls surface in logs instead of silence.
@@ -50,8 +57,14 @@ export async function createPendingOrder(opts: {
   items: OrderItemInput[];
   customerName?: string | null;
   customerPhone?: string | null;
+  /**
+   * WhatsApp relay idempotency key. Optional: web chat omits it.
+   * ADAPT: the order insert lives here, so the idempotency check lives here too.
+   */
+  metaMessageId?: string | null;
 }): Promise<CreateOrderResult> {
   const { business, conversationId, customerId, customer, items } = opts;
+  const metaMessageId = opts.metaMessageId?.trim() || null;
   const supabase: Supa = createAdminClient();
 
   console.log("[create_order] START", {
@@ -59,9 +72,38 @@ export async function createPendingOrder(opts: {
     customer_id: customerId,
     conversation_id: conversationId,
     items_count: items?.length,
+    meta_message_id: metaMessageId,
   });
 
   try {
+    // Idempotency: a relay retry for the same inbound Meta message must return
+    // the existing order before touching quota, stock, or customer data.
+    if (metaMessageId) {
+      const { data: existing, error: existingError } = await withTimeout(
+        "order idempotency lookup",
+        supabase
+          .from("orders")
+          .select("id, status, total, currency")
+          .eq("meta_message_id", metaMessageId)
+          .eq("business_id", business.id)
+          .limit(1)
+          .maybeSingle()
+      );
+      if (existingError) throw new Error(existingError.message);
+      if (existing) {
+        console.log("[create_order] idempotent hit", {
+          order_id: existing.id,
+          meta_message_id: metaMessageId,
+        });
+        return {
+          ok: true,
+          order_id: existing.id,
+          total: Number(existing.total),
+          currency: existing.currency ?? business.currency,
+          idempotent: true,
+        };
+      }
+    }
     console.log("[create_order] entering validation", {
       items: JSON.stringify(items).slice(0, 500),
     });
@@ -244,11 +286,43 @@ export async function createPendingOrder(opts: {
           total,
           currency: business.currency,
           status: "pending",
+          meta_message_id: metaMessageId,
         })
         .select("id")
         .single()
     );
-    if (orderError) throw new Error(orderError.message);
+
+    if (orderError) {
+      // Concurrent duplicate: the unique partial index won the race. Re-select
+      // and return the winner instead of failing the retry.
+      if (orderError.code === "23505" && metaMessageId) {
+        const { data: existing, error: existingError } = await withTimeout(
+          "order idempotency reselect",
+          supabase
+            .from("orders")
+            .select("id, status, total, currency")
+            .eq("meta_message_id", metaMessageId)
+            .eq("business_id", business.id)
+            .limit(1)
+            .maybeSingle()
+        );
+        if (existingError) throw new Error(existingError.message);
+        if (existing) {
+          console.log("[create_order] idempotent reselect", {
+            order_id: existing.id,
+            meta_message_id: metaMessageId,
+          });
+          return {
+            ok: true,
+            order_id: existing.id,
+            total: Number(existing.total),
+            currency: existing.currency ?? business.currency,
+            idempotent: true,
+          };
+        }
+      }
+      throw new Error(orderError.message);
+    }
     console.log("[create_order] SUCCESS", { order_id: order.id });
 
     // Count toward the free-tier quota. Best-effort: missing columns must

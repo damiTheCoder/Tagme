@@ -285,7 +285,7 @@ export function AssistantBar({
       <div className="flex flex-1 flex-col h-[calc(100dvh-10rem)] max-w-3xl mx-auto w-full">
         {!expanded ? (
           <div className="my-auto flex flex-col items-center gap-6 py-8 text-center transition-all duration-300">
-            <h1 className={`${pacifico.className} text-3xl tracking-tight text-[#0c4a6e] dark:text-[#a8fe65]`}>
+            <h1 className={`${pacifico.className} font-normal [font-synthesis-weight:none] text-3xl tracking-tight text-[#0c4a6e] dark:text-[#a8fe65]`}>
               hello
             </h1>
             <div className="w-full max-w-2xl mt-2">

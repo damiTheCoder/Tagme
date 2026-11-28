@@ -31,8 +31,13 @@ export function createTools(opts: {
   conversationId: string;
   customerId: string;
   customer: { name: string | null; phone: string | null };
+  /**
+   * WhatsApp relay idempotency key. Optional: the web chat omits it and keeps
+   * today's behavior. Never comes from model output.
+   */
+  metaMessageId?: string | null;
 }) {
-  const { business, conversationId, customerId, customer } = opts;
+  const { business, conversationId, customerId, customer, metaMessageId } = opts;
   const admin = () => createAdminClient();
 
   return {
@@ -138,6 +143,7 @@ export function createTools(opts: {
       execute: async ({ items, customer_name, customer_phone }) => {
         // Shared with the GUI flow so both paths apply the same stock gate,
         // free-tier quota and owner notification.
+        // ADAPT: metaMessageId is passed by closure, never by the model.
         const result = await createPendingOrder({
           business: { id: business.id, currency: business.currency },
           conversationId,
@@ -146,12 +152,15 @@ export function createTools(opts: {
           items,
           customerName: customer_name,
           customerPhone: customer_phone,
+          metaMessageId,
         });
         if (!result.ok) return { ok: false, error: result.error };
         return {
+          ok: true,
           order_id: result.order_id,
           total: result.total,
           currency: result.currency,
+          ...(result.idempotent ? { idempotent: true } : {}),
         };
       },
     }),

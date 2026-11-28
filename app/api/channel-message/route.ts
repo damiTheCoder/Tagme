@@ -1,0 +1,302 @@
+import { createAdminClient } from "@/lib/supabase/admin";
+import { channelJson, relayAuthError } from "@/lib/channel/auth";
+import { findBusinessByWhatsAppPhoneId } from "@/lib/channel/tenant";
+import {
+  findAssistantReply,
+  findOrCreateConversation,
+  findOrCreateCustomer,
+  findUserMessage,
+  waitForAssistantReply,
+} from "@/lib/channel/conversation";
+import { checkChannelRateLimit } from "@/lib/channel/rate-limit";
+import { runBusinessAgent } from "@/lib/chat/agent";
+
+export const runtime = "nodejs"; // node:crypto in the auth helper
+export const dynamic = "force-dynamic";
+export const maxDuration = 60; // // ADAPT: Vercel/Next.js only
+
+/**
+ * Relay contract — POST /api/channel-message
+ * Server-to-server only. Authorization: Bearer ${TAGLY_SECRET}
+ *
+ * Request:
+ * {
+ *   channel: "whatsapp",
+ *   channel_account_id: string,   // Meta phone_number_id (tenant key)
+ *   sender_id: string,            // customer wa_id
+ *   sender_name?: string | null,
+ *   message: string,
+ *   timestamp?: string,           // ISO 8601
+ *   message_id?: string           // Meta wamid, for idempotency
+ * }
+ *
+ * 200: { reply: string }
+ * 400: { error: string }
+ * 401: { ok: false, error: "unauthorized" }
+ * 404: { error: "unknown channel account" }
+ * 409: { error: "message is already being processed" }
+ * 429: { error: "rate limit exceeded" } + Retry-After
+ * 500: { error: string }
+ * 502: { error: "ai unavailable" }
+ *
+ * Tagly never calls Meta here. Node-RED sends the reply.
+ *
+ * Orders are idempotent on meta_message_id. A retried webhook cannot create a
+ * duplicate order.
+ */
+
+const MAX_MESSAGE_CHARS = 8000;
+const IN_FLIGHT_WAIT_MS = 4000;
+const STALE_USER_MESSAGE_MS = 60_000; // re-run AI if a previous attempt died
+
+type RelayBody = {
+  channel?: unknown;
+  channel_account_id?: unknown;
+  sender_id?: unknown;
+  sender_name?: unknown;
+  message?: unknown;
+  timestamp?: unknown;
+  message_id?: unknown;
+};
+
+function text(value: unknown, max: number): string {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+// ADAPT: Next.js App Router handler. Port this signature to your router.
+export async function POST(req: Request) {
+  const startedAt = Date.now();
+
+  const authError = relayAuthError(req);
+  if (authError) return authError;
+
+  let body: RelayBody;
+  try {
+    body = (await req.json()) as RelayBody;
+  } catch {
+    return channelJson({ error: "invalid json" }, 400);
+  }
+
+  const channel = text(body.channel, 32);
+  const phoneNumberId = text(body.channel_account_id, 64);
+  const senderId = text(body.sender_id, 64);
+  const senderName = text(body.sender_name, 200) || null;
+  const message = text(body.message, MAX_MESSAGE_CHARS);
+  const messageId = text(body.message_id, 200) || null;
+
+  if (!phoneNumberId || !senderId || !message) {
+    return channelJson(
+      { error: "channel_account_id, sender_id and message are required" },
+      400
+    );
+  }
+  if (channel !== "whatsapp") {
+    return channelJson({ error: "unsupported channel" }, 400);
+  }
+
+  try {
+    // 1. Tenant resolution: phone_number_id -> business.
+    //    Never create a business here.
+    const business = await findBusinessByWhatsAppPhoneId(phoneNumberId);
+    if (!business) {
+      console.warn("[channel-message] unknown channel account", {
+        phone_number_id: phoneNumberId,
+      });
+      return channelJson({ error: "unknown channel account" }, 404);
+    }
+
+    // 2. Abuse guard per tenant + sender.
+    const limited = checkChannelRateLimit(`${business.id}:${senderId}`);
+    if (!limited.ok) {
+      return channelJson({ error: "rate limit exceeded" }, 429, {
+        "Retry-After": String(limited.retryAfterSeconds),
+      });
+    }
+
+    const supabase = createAdminClient();
+
+    // 3. Idempotency: if the assistant reply already exists, return it.
+    let existingUser: { id: string; created_at: string } | null = null;
+    if (messageId) {
+      const previous = await findAssistantReply(supabase, business.id, messageId);
+      if (previous) {
+        console.log(
+          JSON.stringify({
+            event: "channel_message",
+            outcome: "idempotent_replay",
+            business_id: business.id,
+            sender_id: senderId,
+            message_id: messageId,
+            latency_ms: Date.now() - startedAt,
+          })
+        );
+        return channelJson({ reply: previous });
+      }
+
+      existingUser = await findUserMessage(supabase, business.id, messageId);
+      if (existingUser) {
+        const ageMs = Date.now() - new Date(existingUser.created_at).getTime();
+        if (ageMs < STALE_USER_MESSAGE_MS) {
+          // A concurrent request is likely still running the agent. Wait a
+          // little for its assistant row instead of running the AI twice.
+          const reply = await waitForAssistantReply(
+            supabase,
+            business.id,
+            messageId,
+            IN_FLIGHT_WAIT_MS
+          );
+          if (reply) {
+            return channelJson({ reply });
+          }
+          return channelJson(
+            { error: "message is already being processed" },
+            409
+          );
+        }
+        // Older than the stale window: a previous attempt probably crashed
+        // after persisting the inbound row. Re-run the agent using that row.
+        console.warn("[channel-message] recovering stale inbound message", {
+          business_id: business.id,
+          message_id: messageId,
+          age_ms: ageMs,
+        });
+      }
+    }
+
+    // 4. Customer + conversation (scoped to this business).
+    const customer = await findOrCreateCustomer({
+      supabase,
+      businessId: business.id,
+      senderId,
+      senderName,
+    });
+
+    const conversation = await findOrCreateConversation({
+      supabase,
+      businessId: business.id,
+      customerId: customer.id,
+    });
+
+    // 5. Persist the inbound turn exactly once.
+    if (!existingUser) {
+      const { error: insertError } = await supabase
+        .from("messages")
+        .insert({
+          conversation_id: conversation.id,
+          role: "user",
+          content: message,
+          meta_message_id: messageId,
+        })
+        .select("id")
+        .single();
+
+      if (insertError) {
+        // Unique partial index on (meta_message_id) where role='user'.
+        if (insertError.code === "23505" && messageId) {
+          const reply = await waitForAssistantReply(
+            supabase,
+            business.id,
+            messageId,
+            IN_FLIGHT_WAIT_MS
+          );
+          if (reply) return channelJson({ reply });
+          return channelJson(
+            { error: "message is already being processed" },
+            409
+          );
+        }
+        throw new Error(insertError.message);
+      }
+    }
+
+    await supabase
+      .from("conversations")
+      .update({ last_message_at: new Date().toISOString() })
+      .eq("id", conversation.id);
+
+    // 6. Run the existing business agent (same tools + hard rules).
+    //    AI failure is a real 502 — never a fabricated reply.
+    let agent: Awaited<ReturnType<typeof runBusinessAgent>>;
+    try {
+      agent = await runBusinessAgent({
+        businessId: business.id,
+        conversationId: conversation.id,
+        customerId: customer.id,
+        userMessage: message,
+        metaMessageId: messageId,
+      });
+    } catch (error) {
+      console.error("[channel-message] agent failed", {
+        business_id: business.id,
+        sender_id: senderId,
+        message_id: messageId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return channelJson({ error: "ai unavailable" }, 502);
+    }
+
+    // Safety net: runBusinessAgent now returns a safe fallback instead of
+    // throwing, but keep 502 if it ever returns nothing usable.
+    if (!agent.text || !agent.text.trim()) {
+      console.error("[channel-message] agent returned empty text", {
+        business_id: business.id,
+        sender_id: senderId,
+        message_id: messageId,
+      });
+      return channelJson({ error: "ai unavailable" }, 502);
+    }
+
+    const degraded = agent.degraded === true;
+
+    // 7. Persist the assistant reply (same meta id, role='assistant').
+    const { error: replyError } = await supabase
+      .from("messages")
+      .insert({
+        conversation_id: conversation.id,
+        role: "assistant",
+        content: agent.text,
+        meta_message_id: messageId,
+      })
+      .select("id")
+      .single();
+
+    if (replyError) {
+      console.error("[channel-message] could not persist assistant reply", {
+        business_id: business.id,
+        conversation_id: conversation.id,
+        error: replyError.message,
+      });
+      return channelJson({ error: "could not persist reply" }, 500);
+    }
+
+    await supabase
+      .from("conversations")
+      .update({ last_message_at: new Date().toISOString() })
+      .eq("id", conversation.id);
+
+    // 8. Structured log: identifiers, latency, tool NAMES only (no inputs/PII).
+    console.log(
+      JSON.stringify({
+        event: "channel_message",
+        outcome: degraded ? "degraded_reply" : "replied",
+        business_id: business.id,
+        sender_id: senderId,
+        message_id: messageId,
+        latency_ms: Date.now() - startedAt,
+        agent_tool_calls: agent.toolCalls,
+        degraded,
+      })
+    );
+
+    // 9. Return exactly what the Node-RED contract expects.
+    return channelJson({ reply: agent.text });
+  } catch (error) {
+    console.error("[channel-message] failed", {
+      phone_number_id: phoneNumberId,
+      sender_id: senderId,
+      message_id: messageId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return channelJson({ error: "internal error" }, 500);
+  }
+}

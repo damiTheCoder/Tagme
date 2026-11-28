@@ -131,9 +131,9 @@ export function DashboardShell({
           <Image
             src="/tagly.png"
             alt="Tagly logo"
-            width={64}
-            height={64}
-            className="h-16 w-16 shrink-0 rounded-[10.5px] object-contain"
+            width={260}
+            height={120}
+            className="h-14 w-auto shrink-0 object-contain"
           />
         </div>
       </Link>
@@ -229,44 +229,22 @@ export function DashboardShell({
           {/* Top bar */}
           <header className="sticky top-0 z-30 bg-white dark:bg-zinc-950">
             <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2 md:px-6 md:py-4">
-              <Sheet>
-                <SheetTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-10 w-10 rounded-xl bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 md:hidden [&_svg]:size-5"
-                    aria-label="Open menu"
-                  >
-                    <PanelLeft size={20} />
-                  </Button>
-                </SheetTrigger>
-                <SheetContent side="left">
-                  <SheetHeader>
-                    <SheetTitle className="sr-only">Menu</SheetTitle>
-                  </SheetHeader>
-                  <div className="mt-4 h-[calc(100vh-8rem)]">
-                    <ScrollArea className="h-full">{nav}</ScrollArea>
-                  </div>
-                </SheetContent>
-              </Sheet>
-              <h1 className="hidden text-lg font-semibold text-zinc-900 dark:text-zinc-100 md:block">{pageTitle(pathname)}</h1>
-              <Link href="/dashboard" className="flex items-center gap-2 md:hidden">
-                <div className="flex shrink-0 items-center justify-center">
-                  <Image
-                    src="/tagly.png"
-                    alt="Tagly logo"
-                    width={64}
-                    height={64}
-                    className="h-16 w-16 shrink-0 rounded-[10.5px] object-contain"
-                  />
-               </div>
+              <Link href="/dashboard" className="flex items-center md:hidden">
+                <Image
+                  src="/tagly.png"
+                  alt="Tagly logo"
+                  width={260}
+                  height={120}
+                  className="h-14 w-auto shrink-0 object-contain"
+                />
               </Link>
+              <h1 className="hidden text-lg font-semibold text-zinc-900 dark:text-zinc-100 md:block">{pageTitle(pathname)}</h1>
               <div className="ml-auto flex items-center gap-2">
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Link
                       href="/dashboard/orders?filter=pending"
-                      className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700"
+                      className="relative inline-flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700"
                       aria-label="Pending orders"
                     >
                       <Bell size={20} />
@@ -282,6 +260,26 @@ export function DashboardShell({
                   </TooltipContent>
                 </Tooltip>
                 <ShareLinkDialog url={publicUrl} />
+                <Sheet>
+                  <SheetTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-10 w-10 rounded-full bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 md:hidden [&_svg]:size-5"
+                      aria-label="Open menu"
+                    >
+                      <PanelLeft size={20} />
+                    </Button>
+                  </SheetTrigger>
+                  <SheetContent side="left">
+                    <SheetHeader>
+                      <SheetTitle className="sr-only">Menu</SheetTitle>
+                    </SheetHeader>
+                    <div className="mt-4 h-[calc(100vh-8rem)]">
+                      <ScrollArea className="h-full">{nav}</ScrollArea>
+                    </div>
+                  </SheetContent>
+                </Sheet>
               </div>
             </div>
           </header>
