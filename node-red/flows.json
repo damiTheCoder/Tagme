@@ -1,0 +1,78 @@
+[
+  {
+    "id": "tagly-wa-tab",
+    "type": "tab",
+    "label": "Tagly WhatsApp Receiver",
+    "disabled": false,
+    "info": "Minimal RedBot WhatsApp receiver. Import the full relay flows after the webhook is verified.",
+    "env": []
+  },
+  {
+    "id": "tagly-wa-config",
+    "type": "chatbot-whatsapp-node",
+    "botname": "tagly-wa",
+    "phoneNumberId": "SET_BY_SETTINGS",
+    "businessAccountId": "SET_BY_SETTINGS",
+    "store": "",
+    "debug": false,
+    "storeMessages": false,
+    "enableMissionControl": false,
+    "inspectMessages": false,
+    "chatbotId": ""
+  },
+  {
+    "id": "tagly-wa-comment",
+    "type": "comment",
+    "z": "tagly-wa-tab",
+    "name": "Setup",
+    "info": "RedBot mounts the receiver at /redbot/whatsapp. Credentials come from Render env vars via settings.js: WA_SYSTEM_USER_TOKEN, WA_SHARED_PHONE_NUMBER_ID, WA_SHARED_BUSINESS_ACCOUNT_ID, WA_VERIFY_TOKEN.",
+    "x": 160,
+    "y": 60,
+    "wires": []
+  },
+  {
+    "id": "tagly-wa-receive",
+    "type": "chatbot-whatsapp-receive",
+    "z": "tagly-wa-tab",
+    "name": "WhatsApp Receiver",
+    "bot": "tagly-wa-config",
+    "botProduction": "",
+    "x": 170,
+    "y": 120,
+    "wires": [["tagly-wa-debug"], ["tagly-wa-events"]]
+  },
+  {
+    "id": "tagly-wa-debug",
+    "type": "debug",
+    "z": "tagly-wa-tab",
+    "name": "Inbound message",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 430,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "tagly-wa-events",
+    "type": "debug",
+    "z": "tagly-wa-tab",
+    "name": "Events / statuses",
+    "active": false,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 430,
+    "y": 160,
+    "wires": []
+  }
+]

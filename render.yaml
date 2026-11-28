@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: tagly-node-red
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    autoDeployTrigger: commit
+    dockerfilePath: ./node-red/Dockerfile
+    dockerContext: ./node-red
+    healthCheckPath: /redbot/whatsapp/test
+    envVars:
+      - key: WA_SHARED_PHONE_NUMBER_ID
+        value: "1493194623871119"
+      - key: WA_SHARED_BUSINESS_ACCOUNT_ID
+        value: "965574579758479"
+      - key: WA_VERIFY_TOKEN
+        sync: false
+      - key: WA_SYSTEM_USER_TOKEN
+        sync: false
+      - key: TAGLY_API_URL
+        value: https://www.usetagly.link
+      - key: TAGLY_SECRET
+        sync: false
+      - key: META_GRAPH_VERSION
+        value: v22.0
+      - key: META_APP_SECRET
+        sync: false
