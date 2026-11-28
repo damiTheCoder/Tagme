@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentBusiness } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { notifyWhatsAppOrderOutcome } from "@/lib/channel/order-update";
 
 export type OrderItem = {
   product_id?: string;
@@ -201,10 +202,19 @@ export async function approveOrder(id: string): Promise<OrderActionResult> {
       return { ok: false, error: "Order not found or not authorized" };
     }
 
-    await notifyCustomer(
-      order.conversation_id,
-      `Your order was approved by ${business.name} ✅`
-    );
+    const approvalMessage = `Your order was approved by ${business.name} ✅ The owner will be in touch about payment and delivery.`;
+    await notifyCustomer(order.conversation_id, approvalMessage);
+
+    // Fire only on a real status change so re-approving cannot spam the customer.
+    if (order.status !== "approved") {
+      await notifyWhatsAppOrderOutcome({
+        businessId: business.id,
+        conversationId: order.conversation_id,
+        orderId: id,
+        outcome: "approved",
+        message: approvalMessage,
+      });
+    }
 
     revalidatePath("/dashboard/orders");
     revalidatePath(`/dashboard/orders/${id}`);
@@ -257,10 +267,19 @@ export async function declineOrder(
       await restoreStock(supabase, business.id, order.items);
     }
 
-    await notifyCustomer(
-      order.conversation_id,
-      `Sorry, your order couldn't be fulfilled. ${business.name} will be in touch.`
-    );
+    const declineMessage = `Sorry, your order couldn't be fulfilled. ${business.name} will be in touch.`;
+    await notifyCustomer(order.conversation_id, declineMessage);
+
+    // Fire only on a real status change so declining twice cannot spam the customer.
+    if (order.status !== "declined") {
+      await notifyWhatsAppOrderOutcome({
+        businessId: business.id,
+        conversationId: order.conversation_id,
+        orderId: id,
+        outcome: "declined",
+        message: declineMessage,
+      });
+    }
 
     revalidatePath("/dashboard/orders");
     revalidatePath(`/dashboard/orders/${id}`);
