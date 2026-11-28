@@ -17,6 +17,12 @@ type Supa = ReturnType<typeof createAdminClient>;
 
 export type OrderItemInput = { product_id: string; quantity: number };
 
+type OrderItemSummary = {
+  name: string;
+  quantity: number;
+  unit_price: number;
+};
+
 export type CreateOrderResult =
   | { ok: false; error: string }
   | {
@@ -24,9 +30,29 @@ export type CreateOrderResult =
       order_id: string;
       total: number;
       currency: string;
+      /** Items captured on the order, for deterministic WhatsApp confirmations. */
+      items: OrderItemSummary[];
       /** True when an existing order was returned for the same meta message. */
       idempotent?: boolean;
     };
+
+function summarizeOrderItems(value: unknown): OrderItemSummary[] {
+  if (!Array.isArray(value)) return [];
+  const out: OrderItemSummary[] = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as { name?: unknown; quantity?: unknown; unit_price?: unknown };
+    if (typeof item.name !== "string" || !item.name.trim()) continue;
+    const quantity = Number(item.quantity);
+    const unitPrice = Number(item.unit_price);
+    out.push({
+      name: item.name.trim(),
+      quantity: Number.isFinite(quantity) ? quantity : 1,
+      unit_price: Number.isFinite(unitPrice) ? unitPrice : 0,
+    });
+  }
+  return out;
+}
 
 // Fail loudly instead of hanging: every DB round-trip races an 8s timeout so
 // pool stalls surface in logs instead of silence.
@@ -83,7 +109,7 @@ export async function createPendingOrder(opts: {
         "order idempotency lookup",
         supabase
           .from("orders")
-          .select("id, status, total, currency")
+          .select("id, status, total, currency, items")
           .eq("meta_message_id", metaMessageId)
           .eq("business_id", business.id)
           .limit(1)
@@ -100,6 +126,7 @@ export async function createPendingOrder(opts: {
           order_id: existing.id,
           total: Number(existing.total),
           currency: existing.currency ?? business.currency,
+          items: summarizeOrderItems(existing.items),
           idempotent: true,
         };
       }
@@ -300,7 +327,7 @@ export async function createPendingOrder(opts: {
           "order idempotency reselect",
           supabase
             .from("orders")
-            .select("id, status, total, currency")
+            .select("id, status, total, currency, items")
             .eq("meta_message_id", metaMessageId)
             .eq("business_id", business.id)
             .limit(1)
@@ -317,6 +344,7 @@ export async function createPendingOrder(opts: {
             order_id: existing.id,
             total: Number(existing.total),
             currency: existing.currency ?? business.currency,
+            items: summarizeOrderItems(existing.items),
             idempotent: true,
           };
         }
@@ -387,7 +415,13 @@ export async function createPendingOrder(opts: {
       // Revalidation is best-effort here; the order already exists.
     }
 
-    return { ok: true, order_id: order.id, total, currency: business.currency };
+    return {
+      ok: true,
+      order_id: order.id,
+      total,
+      currency: business.currency,
+      items: summarizeOrderItems(orderItems),
+    };
   } catch (err) {
     const e = err as Error & { code?: string; details?: unknown; hint?: string };
     console.error("[create_order] FAILED", {

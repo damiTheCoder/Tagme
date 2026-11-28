@@ -148,7 +148,10 @@ export async function runBusinessAgent(opts: {
       step.toolCalls.map((call) => call.toolName)
     );
 
-    let text = (result.text ?? "").trim();
+    // A successful order is a commitment: use the deterministic tool message so
+    // the model can never rephrase it into GUI/button language ("tap Pay Now").
+    const orderMessage = orderConfirmationFromToolResults(result.steps);
+    let text = orderMessage || (result.text ?? "").trim();
     if (!text) {
       text = fallbackFromToolResults(result.steps, business.currency);
     }
@@ -171,6 +174,26 @@ export async function runBusinessAgent(opts: {
 }
 
 /**
+ * Returns the stored confirmation sentence from the most recent successful
+ * create_order tool result, if any. The tool owns this wording so the relay
+ * always sends WhatsApp-safe plain text.
+ */
+function orderConfirmationFromToolResults(
+  steps: ReadonlyArray<{ toolResults: ToolResultLike[] }>
+): string | null {
+  const results = steps.flatMap((step) => step.toolResults);
+  for (let i = results.length - 1; i >= 0; i -= 1) {
+    const { toolName, output } = results[i];
+    if (toolName !== "create_order") continue;
+    const out = output as { ok?: boolean; message?: unknown } | null;
+    if (out?.ok && typeof out.message === "string" && out.message.trim()) {
+      return out.message.trim();
+    }
+  }
+  return null;
+}
+
+/**
  * Deterministic fallbacks for tool-only turns. These are derived from the real
  * tool output (never invented). The model normally writes its own sentence;
  * this only runs when the provider returns empty text.
@@ -188,10 +211,14 @@ function fallbackFromToolResults(
       const out = output as {
         ok?: boolean;
         error?: string;
+        message?: string;
         total?: number | string;
         currency?: string;
       } | null;
       if (out?.ok) {
+        if (typeof out.message === "string" && out.message.trim()) {
+          return out.message.trim();
+        }
         return `Your order has been sent for confirmation. Total: ${out.currency ?? currency} ${out.total}.`;
       }
       if (out?.error) return out.error;

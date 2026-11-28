@@ -49,8 +49,11 @@ export function buildSystemPrompt(
     lines.push(
       "",
       `Channel: WhatsApp — plain text only. No buttons, cards, or GUI elements.`,
+      `You are communicating via WhatsApp text. Do not tell the user to "look at the screen" or "tap buttons".`,
+      `You must ask for confirmation in plain text (e.g., "Should I send this order to the owner for approval?").`,
       `Product prices are NOT preloaded on this channel.`,
-      `Always call search_products before quoting any price.`
+      `Always call search_products before quoting any price.`,
+      `The product catalog returned by search_products is authoritative about what the business sells. If the business description below disagrees with the catalog, trust the catalog.`
     );
   } else {
     lines.push("", "Catalog snapshot (name — price — stock):");

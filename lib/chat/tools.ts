@@ -104,15 +104,52 @@ export function createTools(opts: {
         query: z.string().describe("Product name or keyword to search for"),
       }),
       execute: async ({ query }) => {
-        const clean = query.replace(/[%_]/g, "").trim().slice(0, 100);
+        const raw = query.trim().toLowerCase().slice(0, 100);
+        const base = raw.replace(/[%_,()"']/g, " ").replace(/\s+/g, " ").trim();
+        if (!base) return [];
+
+        // Build singular/plural and word-level variants so "shoes" matches a
+        // product named "shoe" (and vice versa).
+        const terms = new Set<string>();
+        const add = (term: string) => {
+          if (term.length >= 3) terms.add(term);
+        };
+        add(base);
+        add(base.endsWith("s") ? base.slice(0, -1) : `${base}s`);
+        for (const word of base.split(" ")) {
+          if (word.length < 3) continue;
+          add(word);
+          add(word.endsWith("s") ? word.slice(0, -1) : `${word}s`);
+        }
+        const list = [...terms].slice(0, 8);
+        if (list.length === 0) return [];
+
+        const filter = list
+          .map(
+            (term) =>
+              `name.ilike.%${term}%,description.ilike.%${term}%,details.ilike.%${term}%`
+          )
+          .join(",");
+
         const { data, error } = await admin()
           .from("products")
           .select("id, public_id, name, price, in_stock, stock_count, description, details")
           .eq("business_id", business.id)
-          .ilike("name", `%${clean}%`)
+          .or(filter)
+          .order("in_stock", { ascending: false })
           .limit(10);
-        if (error) throw new Error(error.message);
-        return (data ?? []).map((p) => ({
+
+        if (error) {
+          console.error("[search_products] query failed", {
+            business_id: business.id,
+            query,
+            terms: list,
+            error: error.message,
+          });
+          throw new Error(error.message);
+        }
+
+        const results = (data ?? []).map((p) => ({
           id: p.id,
           public_id: p.public_id,
           name: p.name,
@@ -122,6 +159,21 @@ export function createTools(opts: {
           description: p.description,
           details: p.details,
         }));
+
+        console.log("[search_products]", {
+          business_id: business.id,
+          query,
+          terms: list,
+          count: results.length,
+          results: results.map((p) => ({
+            id: p.id,
+            name: p.name,
+            price: p.price,
+            in_stock: p.in_stock,
+          })),
+        });
+
+        return results;
       },
     }),
 
@@ -155,11 +207,33 @@ export function createTools(opts: {
           metaMessageId,
         });
         if (!result.ok) return { ok: false, error: result.error };
+
+        const describeItem = (item: { name: string; quantity: number }) => {
+          const quantity = Number(item.quantity) || 1;
+          const name = item.name.trim();
+          const label =
+            quantity === 1
+              ? name
+              : name.endsWith("s")
+                ? name
+                : `${name}s`;
+          return `${quantity} ${label}`;
+        };
+        const summary = result.items.map(describeItem).join(", ");
+        const amount = `${result.currency} ${new Intl.NumberFormat("en-NG", {
+          maximumFractionDigits: 2,
+        }).format(result.total)}`;
+        const message = summary
+          ? `I've sent your order for ${summary} (${amount}) to the owner for confirmation. You'll get an update here shortly.`
+          : `I've sent your order (${amount}) to the owner for confirmation. You'll get an update here shortly.`;
+
         return {
           ok: true,
           order_id: result.order_id,
           total: result.total,
           currency: result.currency,
+          items: result.items,
+          message,
           ...(result.idempotent ? { idempotent: true } : {}),
         };
       },
