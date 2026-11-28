@@ -1,20 +1,14 @@
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { createOpenRouter } from "@openrouter/ai-sdk-provider";
+import { createDeepSeek } from "@ai-sdk/deepseek";
 
-const google = createGoogleGenerativeAI({
-  apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+const deepseek = createDeepSeek({
+  apiKey: process.env.DEEPSEEK_API_KEY,
 });
 
-const openrouter = createOpenRouter({
-  apiKey: process.env.OPENROUTER_API_KEY,
-});
+export const MODEL_ID = "deepseek-chat";
 
-export const MODEL_ID = "gemini-2.5-flash";
+export const chatModel = () => deepseek(MODEL_ID);
 
-export const chatModel = () => google(MODEL_ID);
+// Customer chat and the dashboard assistant both use DeepSeek.
+export const ASSISTANT_MODEL_ID = "deepseek-chat";
 
-// Assistant runs on Gemini directly (OpenRouter account is out of credits).
-// Customer chat stays on chatModel(); do not change it.
-export const ASSISTANT_MODEL_ID = "gemini-2.5-flash";
-
-export const assistantModel = () => google(ASSISTANT_MODEL_ID);
+export const assistantModel = () => deepseek(ASSISTANT_MODEL_ID);
