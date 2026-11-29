@@ -4,12 +4,12 @@
   "private": true,
   "description": "Node-RED WhatsApp relay for Tagly",
   "scripts": {
-    "start": "node-red -u . -p $PORT"
+    "start": "node boot.js"
   },
   "dependencies": {
-    "node-red": "^5.0.10"
+    "node-red": "5.0.10"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.9"
   }
 }

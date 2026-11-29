@@ -7,9 +7,14 @@ services:
     branch: main
     autoDeployTrigger: commit
     rootDir: node-red
-    buildCommand: npm install
-    startCommand: npx node-red -u . -p $PORT
+    # Node-RED 5 requires Node >= 22.9. Pin it explicitly so Render cannot pick
+    # an older runtime that crashes on startup.
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
     envVars:
+      - key: NODE_VERSION
+        value: 22.23.5
       - key: WA_VERIFY_TOKEN
         sync: false
       - key: TAGLY_API_URL
