@@ -6,8 +6,9 @@ services:
     region: frankfurt
     branch: main
     autoDeployTrigger: commit
+    rootDir: node-red
     buildCommand: npm install
-    startCommand: npx node-red --userDir node-red -p $PORT
+    startCommand: npx node-red -u . -p $PORT
     envVars:
       - key: WA_VERIFY_TOKEN
         sync: false
