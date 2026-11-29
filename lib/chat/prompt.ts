@@ -44,13 +44,12 @@ export function buildSystemPrompt(
   ];
 
   if (isWhatsApp) {
-    // WhatsApp has no GUI cards/buttons. Prices must come from search_products,
-    // so the snapshot is deliberately omitted on this channel.
+    // WhatsApp has no GUI cards, but it does support up to three reply buttons.
+    // Prices must come from search_products, so the snapshot is omitted here.
     lines.push(
       "",
-      `Channel: WhatsApp — plain text only. No buttons, cards, or GUI elements.`,
-      `You are communicating via WhatsApp text. Do not tell the user to "look at the screen" or "tap buttons".`,
-      `You must ask for confirmation in plain text (e.g., "Should I send this order to the owner for approval?").`,
+      `Channel: WhatsApp — plain text plus up to 3 tappable reply buttons.`,
+      `Use send_whatsapp_buttons for confirmations and quick choices. Do not tell the user to "look at the screen"; buttons appear in the chat.`,
       `Product prices are NOT preloaded on this channel.`,
       `Always call search_products before quoting any price.`,
       `The product catalog returned by search_products is authoritative about what the business sells. If the business description below disagrees with the catalog, trust the catalog.`
