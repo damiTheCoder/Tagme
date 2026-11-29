@@ -1,5 +1,9 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  whatsAppInteractiveFromParts,
+  type WhatsAppInteractive,
+} from "@/lib/chat/interactive";
 
 type Supa = ReturnType<typeof createAdminClient>;
 
@@ -196,14 +200,20 @@ export async function findOrCreateConversation(opts: {
  * the agent. Migration 17 creates the indexes.
  */
 
+export type AssistantReply = {
+  text: string;
+  /** Reply buttons persisted with the assistant turn, when present. */
+  interactive: WhatsAppInteractive | null;
+};
+
 export async function findAssistantReply(
   supabase: Supa,
   businessId: string,
   metaMessageId: string
-): Promise<string | null> {
+): Promise<AssistantReply | null> {
   const { data, error } = await supabase
     .from("messages")
-    .select("content, conversations!inner(business_id)")
+    .select("content, parts, conversations!inner(business_id)")
     .eq("meta_message_id", metaMessageId)
     .eq("role", "assistant")
     .eq("conversations.business_id", businessId)
@@ -212,8 +222,17 @@ export async function findAssistantReply(
     .maybeSingle();
 
   if (error) throw new Error(error.message);
-  const content = (data?.content ?? "").trim();
-  return content && content !== " " ? content : null;
+  if (!data) return null;
+
+  const text = (data.content ?? "").trim();
+  const interactive = whatsAppInteractiveFromParts(data.parts);
+  const usableText = text && text !== " " ? text : "";
+  if (!usableText && !interactive) return null;
+
+  return {
+    text: usableText || interactive?.body || "",
+    interactive,
+  };
 }
 
 export async function findUserMessage(
@@ -241,7 +260,7 @@ export async function waitForAssistantReply(
   businessId: string,
   metaMessageId: string,
   timeoutMs = 4000
-): Promise<string | null> {
+): Promise<AssistantReply | null> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const reply = await findAssistantReply(supabase, businessId, metaMessageId);

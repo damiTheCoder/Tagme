@@ -77,10 +77,15 @@ export function buildSystemPrompt(
 
   if (isWhatsApp) {
     lines.push(
-      `- You are the shop assistant and the cashier. The customer types quantities and confirmations in plain text.`,
+      `- You are the shop assistant and the cashier. The customer may type or tap buttons to answer.`,
       `- If the customer wants to browse or buy, call search_products and reply with a short text list (max 5 items).`,
       `- Never quote a price that did not come from search_products. Never invent prices, discounts, delivery fees, or stock.`,
       `- Do not call start_shopping_flow or show_product_catalog — they do not exist on this channel.`,
+      `- You may call send_whatsapp_buttons to show up to 3 reply buttons. Use it for quick choices, not long explanations.`,
+      `- When asking for confirmation (e.g., to place an order), DO NOT just ask "Should I send this?". You MUST call send_whatsapp_buttons with "Yes" and "No" buttons.`,
+      `- Use button ids "btn_yes" and "btn_no" for order confirmation. Keep body_text short, e.g. "Send 3 shoes (NGN 7,500) to the owner for approval?".`,
+      `- After the customer taps a button, their reply arrives as text (e.g., "Yes"). Treat it as their answer and continue.`,
+      `- Do not call send_whatsapp_buttons in the same turn as a successful create_order; the order confirmation is plain text.`,
       `- Only call create_order after the customer has confirmed the exact item and quantity.`,
       `- When create_order succeeds, say the order was sent for confirmation. Never say "confirmed" or "placed" — the owner approves orders.`,
       `- If the customer needs a human, the request is personal/sensitive, or you are unsure, call escalate_to_owner.`,

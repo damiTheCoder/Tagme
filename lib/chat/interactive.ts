@@ -56,6 +56,17 @@ export type InteractiveButton = {
   style?: "primary" | "secondary";
 };
 
+/**
+ * A WhatsApp interactive reply-button message. This is the wire shape returned
+ * by the Vercel API and consumed by the Node-RED relay:
+ *   { type: "interactive", body: "...", buttons: [{ id, title }] }
+ */
+export type WhatsAppInteractive = {
+  type: "interactive";
+  body: string;
+  buttons: Array<{ id: string; title: string }>;
+};
+
 export type InteractiveButtons = {
   type: "interactive-buttons";
   /** The question being asked, e.g. "How many?" */
@@ -200,6 +211,79 @@ export function clampButtons(buttons: InteractiveButton[]): InteractiveButton[] 
     ...b,
     title: b.title.slice(0, MAX_BUTTON_TITLE),
   }));
+}
+
+/**
+ * Validate and clamp an untrusted interactive payload (tool output or a
+ * persisted `messages.parts` entry). Returns null when it cannot be rendered
+ * as a valid WhatsApp button message.
+ */
+export function sanitizeWhatsAppInteractive(
+  value: unknown
+): WhatsAppInteractive | null {
+  if (!value || typeof value !== "object") return null;
+
+  const candidate = value as {
+    type?: unknown;
+    body?: unknown;
+    buttons?: unknown;
+  };
+  if (
+    candidate.type !== "interactive" ||
+    typeof candidate.body !== "string" ||
+    !Array.isArray(candidate.buttons)
+  ) {
+    return null;
+  }
+
+  const body = candidate.body.trim().slice(0, 1024);
+  const buttons = candidate.buttons
+    .filter((raw): raw is { id: string; title: string } => {
+      if (!raw || typeof raw !== "object") return false;
+      const b = raw as { id?: unknown; title?: unknown };
+      return typeof b.id === "string" && typeof b.title === "string";
+    })
+    .slice(0, MAX_BUTTONS)
+    .map((b) => ({
+      id: b.id.trim().slice(0, 64),
+      title: b.title.trim().slice(0, MAX_BUTTON_TITLE),
+    }))
+    .filter((b) => b.id.length > 0 && b.title.length > 0);
+
+  if (!body || buttons.length === 0) return null;
+  return { type: "interactive", body, buttons };
+}
+
+/**
+ * Pull a WhatsApp interactive payload out of a persisted `messages.parts`
+ * array. Accepts both the raw interactive object and the
+ * `{ toolName: "send_whatsapp_buttons", output }` shape.
+ */
+export function whatsAppInteractiveFromParts(
+  parts: unknown
+): WhatsAppInteractive | null {
+  if (!Array.isArray(parts)) return null;
+
+  for (const raw of parts) {
+    if (!raw || typeof raw !== "object") continue;
+    const part = raw as {
+      type?: unknown;
+      toolName?: unknown;
+      output?: unknown;
+    };
+
+    if (part.type === "interactive") {
+      const interactive = sanitizeWhatsAppInteractive(part);
+      if (interactive) return interactive;
+    }
+
+    if (part.toolName === "send_whatsapp_buttons") {
+      const interactive = sanitizeWhatsAppInteractive(part.output);
+      if (interactive) return interactive;
+    }
+  }
+
+  return null;
 }
 
 /** Enforce WhatsApp's ~10-row list limit at the source. */

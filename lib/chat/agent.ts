@@ -3,7 +3,15 @@ import { generateText, stepCountIs, type ModelMessage } from "ai";
 import { chatModel } from "@/lib/ai/model";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buildSystemPrompt } from "@/lib/chat/prompt";
-import { createTools, type ChatBusiness } from "@/lib/chat/tools";
+import {
+  sanitizeWhatsAppInteractive,
+  type WhatsAppInteractive,
+} from "@/lib/chat/interactive";
+import {
+  createTools,
+  createWhatsAppButtonsTool,
+  type ChatBusiness,
+} from "@/lib/chat/tools";
 
 /**
  * Non-streaming runner for the same business agent used by the web chat.
@@ -14,11 +22,13 @@ import { createTools, type ChatBusiness } from "@/lib/chat/tools";
  * The relay contract only depends on the returned `{ text, toolCalls }`.
  *
  * Differences from the web route, all deliberate:
- *   - Only the text-safe tools are exposed. `start_shopping_flow` and
- *     `show_product_catalog` render GUI cards the relay cannot deliver.
+ *   - The text-safe tools plus `send_whatsapp_buttons` are exposed. That tool
+ *     renders as a Meta interactive reply-button message; the web-only card
+ *     tools (`start_shopping_flow`, `show_product_catalog`) stay out.
  *   - The prompt uses the WhatsApp variant: prices must come from
  *     search_products, and the agent writes short plain-text lists.
- *   - The reply is returned as text instead of a UI stream.
+ *   - The reply is returned as text or an interactive payload instead of a UI
+ *     stream.
  */
 
 const HISTORY_LIMIT = 20;
@@ -35,6 +45,8 @@ export type BusinessAgentResult = {
   text: string;
   /** Tool names only — safe to log; never log tool inputs (may contain PII). */
   toolCalls: string[];
+  /** WhatsApp reply-button message when the agent chose one. */
+  interactive?: WhatsAppInteractive;
   /** True when generateText/fallback derivation failed and we returned SAFE_AGENT_FALLBACK. */
   degraded?: boolean;
 };
@@ -120,13 +132,14 @@ export async function runBusinessAgent(opts: {
     metaMessageId,
   });
 
-  // Text-safe subset for WhatsApp. Keep this list explicit so a future GUI-only
-  // tool cannot leak into the relay by accident.
+  // Text-safe subset for WhatsApp plus reply buttons. Keep this list explicit
+  // so a future web-only GUI tool cannot leak into the relay by accident.
   const tools = {
     get_business_info: allTools.get_business_info,
     search_products: allTools.search_products,
     create_order: allTools.create_order,
     escalate_to_owner: allTools.escalate_to_owner,
+    send_whatsapp_buttons: createWhatsAppButtonsTool(),
   };
 
   try {
@@ -151,7 +164,12 @@ export async function runBusinessAgent(opts: {
     // A successful order is a commitment: use the deterministic tool message so
     // the model can never rephrase it into GUI/button language ("tap Pay Now").
     const orderMessage = orderConfirmationFromToolResults(result.steps);
-    let text = orderMessage || (result.text ?? "").trim();
+    const interactive = interactiveFromToolResults(result.steps);
+
+    // Precedence: a completed order beats stale buttons. Otherwise, an
+    // interactive tool result beats any prose the model wrote around it.
+    let text =
+      orderMessage || interactive?.body || (result.text ?? "").trim();
     if (!text) {
       text = fallbackFromToolResults(result.steps, business.currency);
     }
@@ -159,7 +177,11 @@ export async function runBusinessAgent(opts: {
       throw new Error("Agent returned no text and no usable tool result.");
     }
 
-    return { text, toolCalls };
+    return {
+      text,
+      toolCalls,
+      ...(interactive && !orderMessage ? { interactive } : {}),
+    };
   } catch (error) {
     // Never leave the customer with silence: return a deterministic fallback
     // that the route persists and an idempotent replay can return.
@@ -171,6 +193,24 @@ export async function runBusinessAgent(opts: {
     });
     return { text: SAFE_AGENT_FALLBACK, toolCalls: [], degraded: true };
   }
+}
+
+/**
+ * Returns the last valid reply-button payload from `send_whatsapp_buttons`.
+ * The tool output is already clamped, but re-sanitize here so a malformed or
+ * model-shaped result can never reach the relay.
+ */
+function interactiveFromToolResults(
+  steps: ReadonlyArray<{ toolResults: ToolResultLike[] }>
+): WhatsAppInteractive | null {
+  const results = steps.flatMap((step) => step.toolResults);
+  for (let i = results.length - 1; i >= 0; i -= 1) {
+    const { toolName, output } = results[i];
+    if (toolName !== "send_whatsapp_buttons") continue;
+    const interactive = sanitizeWhatsAppInteractive(output);
+    if (interactive) return interactive;
+  }
+  return null;
 }
 
 /**

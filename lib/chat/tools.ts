@@ -3,8 +3,11 @@ import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createPendingOrder } from "@/lib/chat/order";
 import {
+  clampButtons,
   clampListItems,
   reply,
+  MAX_BUTTONS,
+  MAX_BUTTON_TITLE,
   type InteractiveListItem,
 } from "@/lib/chat/interactive";
 
@@ -292,4 +295,59 @@ export function createTools(opts: {
       },
     }),
   };
+}
+
+/**
+ * WhatsApp-only tool: render up to three Meta reply buttons.
+ *
+ * This is deliberately NOT part of `createTools()` so the web chat can never
+ * expose it. `runBusinessAgent` adds it explicitly for the relay channel.
+ */
+export function createWhatsAppButtonsTool() {
+  return tool({
+    description:
+      "Show up to 3 WhatsApp reply buttons for a quick choice, such as Yes/No order confirmation. Use this instead of asking the customer to type a confirmation.",
+    inputSchema: z.object({
+      body_text: z
+        .string()
+        .min(1)
+        .max(1024)
+        .describe("Short question or prompt shown above the buttons"),
+      buttons: z
+        .array(
+          z.object({
+            id: z
+              .string()
+              .min(1)
+              .max(64)
+              .describe('Opaque reply id returned when tapped, e.g. "btn_yes"'),
+            title: z
+              .string()
+              .min(1)
+              .max(MAX_BUTTON_TITLE)
+              .describe("Button label, max 20 characters"),
+          })
+        )
+        .min(1)
+        .max(MAX_BUTTONS),
+    }),
+    execute: async ({ body_text, buttons }) => {
+      const normalized = clampButtons(
+        buttons.map((button, index) => {
+          const id = button.id.trim().slice(0, 64) || `btn_${index + 1}`;
+          const title =
+            button.title.trim().slice(0, MAX_BUTTON_TITLE) ||
+            `Option ${index + 1}`;
+          return { id, title };
+        })
+      );
+
+      return {
+        ok: true,
+        type: "interactive" as const,
+        body: body_text.trim().slice(0, 1024),
+        buttons: normalized.map(({ id, title }) => ({ id, title })),
+      };
+    },
+  });
 }

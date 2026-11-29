@@ -10,6 +10,7 @@ import {
 } from "@/lib/channel/conversation";
 import { checkChannelRateLimit } from "@/lib/channel/rate-limit";
 import { runBusinessAgent } from "@/lib/chat/agent";
+import type { WhatsAppInteractive } from "@/lib/chat/interactive";
 
 export const runtime = "nodejs"; // node:crypto in the auth helper
 export const dynamic = "force-dynamic";
@@ -30,7 +31,7 @@ export const maxDuration = 60; // // ADAPT: Vercel/Next.js only
  *   message_id?: string           // Meta wamid, for idempotency
  * }
  *
- * 200: { reply: string }
+ * 200: { reply: string } | { type: "interactive", body: string, buttons: [...] }
  * 400: { error: string }
  * 401: { ok: false, error: "unauthorized" }
  * 404: { error: "unknown channel account" }
@@ -61,6 +62,18 @@ type RelayBody = {
 
 function text(value: unknown, max: number): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+/**
+ * Shape the API response for both fresh and idempotent replies. Interactive
+ * messages must survive a relay retry, otherwise a retry would downgrade
+ * buttons to plain text.
+ */
+function assistantPayload(reply: {
+  text: string;
+  interactive: WhatsAppInteractive | null;
+}) {
+  return reply.interactive ?? { reply: reply.text };
 }
 
 // ADAPT: Next.js App Router handler. Port this signature to your router.
@@ -130,7 +143,7 @@ export async function POST(req: Request) {
             latency_ms: Date.now() - startedAt,
           })
         );
-        return channelJson({ reply: previous });
+        return channelJson(assistantPayload(previous));
       }
 
       existingUser = await findUserMessage(supabase, business.id, messageId);
@@ -146,7 +159,7 @@ export async function POST(req: Request) {
             IN_FLIGHT_WAIT_MS
           );
           if (reply) {
-            return channelJson({ reply });
+            return channelJson(assistantPayload(reply));
           }
           return channelJson(
             { error: "message is already being processed" },
@@ -199,7 +212,7 @@ export async function POST(req: Request) {
             messageId,
             IN_FLIGHT_WAIT_MS
           );
-          if (reply) return channelJson({ reply });
+          if (reply) return channelJson(assistantPayload(reply));
           return channelJson(
             { error: "message is already being processed" },
             409
@@ -249,16 +262,34 @@ export async function POST(req: Request) {
     const degraded = agent.degraded === true;
 
     // 7. Persist the assistant reply (same meta id, role='assistant').
-    const { error: replyError } = await supabase
+    //    Interactive payloads are stored in `parts` so an idempotent relay
+    //    retry can return buttons instead of downgrading to text.
+    const assistantRow: Record<string, unknown> = {
+      conversation_id: conversation.id,
+      role: "assistant",
+      content: agent.text,
+      meta_message_id: messageId,
+    };
+    if (agent.interactive) assistantRow.parts = [agent.interactive];
+
+    let { error: replyError } = await supabase
       .from("messages")
-      .insert({
-        conversation_id: conversation.id,
-        role: "assistant",
-        content: agent.text,
-        meta_message_id: messageId,
-      })
+      .insert(assistantRow)
       .select("id")
       .single();
+
+    // Pre-migration fallback: if `parts` does not exist yet, persist text only
+    // and downgrade the reply instead of failing the whole turn.
+    if (replyError && agent.interactive && /parts/i.test(replyError.message)) {
+      delete assistantRow.parts;
+      agent = { ...agent, interactive: undefined };
+      const retry = await supabase
+        .from("messages")
+        .insert(assistantRow)
+        .select("id")
+        .single();
+      replyError = retry.error;
+    }
 
     if (replyError) {
       console.error("[channel-message] could not persist assistant reply", {
@@ -279,6 +310,7 @@ export async function POST(req: Request) {
       JSON.stringify({
         event: "channel_message",
         outcome: degraded ? "degraded_reply" : "replied",
+        reply_type: agent.interactive ? "interactive" : "text",
         business_id: business.id,
         sender_id: senderId,
         message_id: messageId,
@@ -289,7 +321,7 @@ export async function POST(req: Request) {
     );
 
     // 9. Return exactly what the Node-RED contract expects.
-    return channelJson({ reply: agent.text });
+    return channelJson(agent.interactive ?? { reply: agent.text });
   } catch (error) {
     console.error("[channel-message] failed", {
       phone_number_id: phoneNumberId,
