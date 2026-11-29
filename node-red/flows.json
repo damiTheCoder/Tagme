@@ -224,7 +224,7 @@
     "type": "function",
     "z": "tagly-wa-tab",
     "name": "OK",
-    "func": "msg.statusCode = 200;\nmsg.headers = { \"Content-Type\": \"text/plain\" };\nmsg.payload = \"ok\";\nreturn msg;\n",
+    "func": "const crypto = require(\"crypto\");\nconst secret = String(env.get(\"TAGLY_SECRET\") || \"\").trim().replace(/^[\"']+|[\"']+$/g, \"\");\nmsg.statusCode = 200;\nmsg.headers = { \"Content-Type\": \"application/json\", \"Cache-Control\": \"no-store\" };\nmsg.payload = JSON.stringify({\n  ok: true,\n  version: \"interactive-buttons-1\",\n  secret_configured: secret.length > 0,\n  secret_length: secret.length,\n  secret_fingerprint: secret ? crypto.createHash(\"sha256\").update(secret).digest(\"hex\").slice(0, 12) : null\n});\nreturn msg;\n",
     "outputs": 1,
     "timeout": "",
     "noerr": 0,
