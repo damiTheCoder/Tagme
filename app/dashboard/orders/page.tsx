@@ -4,6 +4,9 @@ import { listOrders, type OrderFilter } from "./actions";
 import { OrdersView } from "./orders-view";
 import { PageHeader } from "@/components/dashboard/page-header";
 
+// Approving an order can wait on the Node-RED relay (cold starts included).
+export const maxDuration = 60;
+
 export default async function OrdersPage({
   searchParams,
 }: {

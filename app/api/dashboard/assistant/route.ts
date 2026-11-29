@@ -13,6 +13,9 @@ import { createAssistantTools } from "@/lib/assistant/tools";
 const MAX_MESSAGES = 30;
 const RATE_LIMIT_PER_HOUR = 50;
 
+// Order approval tools may wait on the Node-RED relay.
+export const maxDuration = 60;
+
 // In-memory per-business throttle. Resets on server restart; matches the
 // existing public-chat pattern (which throttles per conversation / IP).
 const hits = new Map<string, number[]>();

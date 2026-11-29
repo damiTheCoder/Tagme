@@ -13,6 +13,9 @@ import { WhatsAppLink } from "@/components/dashboard/whatsapp-link";
 import { OrderActions } from "../order-actions";
 import { OrderNote } from "../order-note";
 
+// Approving an order can wait on the Node-RED relay (cold starts included).
+export const maxDuration = 60;
+
 function formatTotal(total: number, currency: string) {
   return formatCurrency(total, currency);
 }
