@@ -67,6 +67,29 @@ export type WhatsAppInteractive = {
   buttons: Array<{ id: string; title: string }>;
 };
 
+/** One product card in a WhatsApp interactive media carousel. */
+export type WhatsAppCarouselCard = {
+  id: string;
+  name: string;
+  price: number | string;
+  currency: string;
+  image_url: string;
+  button_id: string;
+  button_title: string;
+};
+
+/**
+ * A WhatsApp interactive media carousel. WhatsApp requires 2–10 cards, each
+ * with an image header and matching quick-reply buttons.
+ */
+export type WhatsAppCarousel = {
+  type: "carousel";
+  body: string;
+  cards: WhatsAppCarouselCard[];
+};
+
+export type WhatsAppReplyPayload = WhatsAppInteractive | WhatsAppCarousel;
+
 export type InteractiveButtons = {
   type: "interactive-buttons";
   /** The question being asked, e.g. "How many?" */
@@ -254,14 +277,107 @@ export function sanitizeWhatsAppInteractive(
   return { type: "interactive", body, buttons };
 }
 
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Pull a WhatsApp interactive payload out of a persisted `messages.parts`
- * array. Accepts both the raw interactive object and the
- * `{ toolName: "send_whatsapp_buttons", output }` shape.
+ * Validate and clamp an untrusted carousel payload. WhatsApp requires between
+ * 2 and 10 cards, a public image URL per card, and a button on every card.
  */
-export function whatsAppInteractiveFromParts(
+export function sanitizeWhatsAppCarousel(
+  value: unknown
+): WhatsAppCarousel | null {
+  if (!value || typeof value !== "object") return null;
+
+  const candidate = value as {
+    type?: unknown;
+    body?: unknown;
+    cards?: unknown;
+  };
+  if (
+    candidate.type !== "carousel" ||
+    typeof candidate.body !== "string" ||
+    !Array.isArray(candidate.cards)
+  ) {
+    return null;
+  }
+
+  const body = candidate.body.trim().slice(0, 1024);
+  const cards = candidate.cards
+    .slice(0, 10)
+    .map((raw): WhatsAppCarouselCard | null => {
+      if (!raw || typeof raw !== "object") return null;
+      const card = raw as {
+        id?: unknown;
+        name?: unknown;
+        price?: unknown;
+        currency?: unknown;
+        image_url?: unknown;
+        button_id?: unknown;
+        button_title?: unknown;
+      };
+      const imageUrl =
+        typeof card.image_url === "string" ? card.image_url.trim() : "";
+      const name =
+        typeof card.name === "string" ? card.name.trim().slice(0, 80) : "";
+      const price =
+        typeof card.price === "number" || typeof card.price === "string"
+          ? card.price
+          : "";
+      const currency =
+        typeof card.currency === "string"
+          ? card.currency.trim().slice(0, 8)
+          : "";
+      const buttonId =
+        typeof card.button_id === "string"
+          ? card.button_id.trim().slice(0, 256)
+          : "";
+      const buttonTitle =
+        typeof card.button_title === "string"
+          ? card.button_title.trim().slice(0, MAX_BUTTON_TITLE)
+          : "Select";
+      const id =
+        typeof card.id === "string" ? card.id.trim().slice(0, 128) : "";
+
+      if (
+        !name ||
+        !imageUrl ||
+        !isHttpUrl(imageUrl) ||
+        !buttonId ||
+        !buttonTitle
+      ) {
+        return null;
+      }
+
+      return {
+        id,
+        name,
+        price,
+        currency,
+        image_url: imageUrl,
+        button_id: buttonId,
+        button_title: buttonTitle,
+      };
+    })
+    .filter((card): card is WhatsAppCarouselCard => card != null);
+
+  if (!body || cards.length < 2) return null;
+  return { type: "carousel", body, cards };
+}
+
+/**
+ * Pull a WhatsApp reply payload out of a persisted `messages.parts` array.
+ * Accepts the raw interactive/carousel object and the tool-result shapes.
+ */
+export function whatsAppReplyFromParts(
   parts: unknown
-): WhatsAppInteractive | null {
+): WhatsAppReplyPayload | null {
   if (!Array.isArray(parts)) return null;
 
   for (const raw of parts) {
@@ -277,9 +393,19 @@ export function whatsAppInteractiveFromParts(
       if (interactive) return interactive;
     }
 
+    if (part.type === "carousel") {
+      const carousel = sanitizeWhatsAppCarousel(part);
+      if (carousel) return carousel;
+    }
+
     if (part.toolName === "send_whatsapp_buttons") {
       const interactive = sanitizeWhatsAppInteractive(part.output);
       if (interactive) return interactive;
+    }
+
+    if (part.toolName === "send_whatsapp_carousel") {
+      const carousel = sanitizeWhatsAppCarousel(part.output);
+      if (carousel) return carousel;
     }
   }
 

@@ -394,3 +394,101 @@ export function createWhatsAppButtonsTool() {
     },
   });
 }
+
+/**
+ * WhatsApp-only tool: render a horizontally scrollable media carousel of
+ * product cards. Each card shows the product image, name, price, and a
+ * "Select" quick-reply button. WhatsApp requires 2–10 cards.
+ *
+ * The tool reads current product data itself so the model cannot invent
+ * images, prices, or product ids.
+ */
+export function createWhatsAppCarouselTool(opts: {
+  business: Pick<ChatBusiness, "id" | "currency">;
+}) {
+  return tool({
+    description:
+      "Show a horizontally scrollable carousel of product cards with images, names, prices, and a Select button. Use this whenever you show 2 or more products. WhatsApp requires 2-10 cards.",
+    inputSchema: z.object({
+      product_ids: z
+        .array(z.string())
+        .min(2)
+        .max(10)
+        .optional()
+        .describe(
+          "Product IDs or public IDs from search_products. Omit to show the in-stock catalog."
+        ),
+      body_text: z
+        .string()
+        .min(1)
+        .max(1024)
+        .optional()
+        .describe("Short intro text shown above the carousel"),
+    }),
+    execute: async ({ product_ids, body_text }) => {
+      const admin = createAdminClient();
+      const cleanIds = (product_ids ?? [])
+        .map((id) => id.trim().replace(/[^a-zA-Z0-9_-]/g, ""))
+        .filter(Boolean)
+        .slice(0, 10);
+
+      const baseQuery = admin
+        .from("products")
+        .select("id, public_id, name, price, image_url, in_stock")
+        .eq("business_id", opts.business.id)
+        .eq("in_stock", true)
+        .not("image_url", "is", null)
+        .order("created_at", { ascending: true })
+        .limit(10);
+
+      const filter = cleanIds
+        .flatMap((id) => [`id.eq.${id}`, `public_id.eq.${id}`])
+        .join(",");
+
+      const { data, error } =
+        cleanIds.length > 0 ? await baseQuery.or(filter) : await baseQuery;
+
+      if (error) {
+        console.error("[send_whatsapp_carousel] query failed", {
+          business_id: opts.business.id,
+          error: error.message,
+        });
+        throw new Error(error.message);
+      }
+
+      const cards = (data ?? [])
+        .filter(
+          (product) =>
+            typeof product.image_url === "string" && product.image_url.length > 0
+        )
+        .slice(0, 10)
+        .map((product) => {
+          const ref = product.public_id || product.id;
+          return {
+            id: ref,
+            name: product.name,
+            price: product.price,
+            currency: opts.business.currency,
+            image_url: product.image_url,
+            button_id: `select_product_${ref}`,
+            button_title: "Select",
+          };
+        });
+
+      if (cards.length < 2) {
+        return {
+          ok: false,
+          error:
+            "A carousel needs at least 2 in-stock products with images. Use send_whatsapp_buttons or a short text reply instead.",
+        };
+      }
+
+      return {
+        ok: true,
+        type: "carousel" as const,
+        body: (body_text ?? "Pick a product:").trim().slice(0, 1024),
+        cards,
+      };
+    },
+  });
+}

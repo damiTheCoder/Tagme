@@ -10,7 +10,7 @@ import {
 } from "@/lib/channel/conversation";
 import { checkChannelRateLimit } from "@/lib/channel/rate-limit";
 import { runBusinessAgent } from "@/lib/chat/agent";
-import type { WhatsAppInteractive } from "@/lib/chat/interactive";
+import type { WhatsAppReplyPayload } from "@/lib/chat/interactive";
 
 export const runtime = "nodejs"; // node:crypto in the auth helper
 export const dynamic = "force-dynamic";
@@ -71,7 +71,7 @@ function text(value: unknown, max: number): string {
  */
 function assistantPayload(reply: {
   text: string;
-  interactive: WhatsAppInteractive | null;
+  interactive: WhatsAppReplyPayload | null;
 }) {
   return reply.interactive ?? { reply: reply.text };
 }

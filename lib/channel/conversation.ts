@@ -1,8 +1,8 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
-  whatsAppInteractiveFromParts,
-  type WhatsAppInteractive,
+  whatsAppReplyFromParts,
+  type WhatsAppReplyPayload,
 } from "@/lib/chat/interactive";
 
 type Supa = ReturnType<typeof createAdminClient>;
@@ -202,8 +202,8 @@ export async function findOrCreateConversation(opts: {
 
 export type AssistantReply = {
   text: string;
-  /** Reply buttons persisted with the assistant turn, when present. */
-  interactive: WhatsAppInteractive | null;
+  /** WhatsApp GUI payload (buttons or carousel) persisted with the turn. */
+  interactive: WhatsAppReplyPayload | null;
 };
 
 export async function findAssistantReply(
@@ -225,7 +225,7 @@ export async function findAssistantReply(
   if (!data) return null;
 
   const text = (data.content ?? "").trim();
-  const interactive = whatsAppInteractiveFromParts(data.parts);
+  const interactive = whatsAppReplyFromParts(data.parts);
   const usableText = text && text !== " " ? text : "";
   if (!usableText && !interactive) return null;
 

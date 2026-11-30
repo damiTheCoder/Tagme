@@ -4,12 +4,14 @@ import { chatModel } from "@/lib/ai/model";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buildSystemPrompt } from "@/lib/chat/prompt";
 import {
+  sanitizeWhatsAppCarousel,
   sanitizeWhatsAppInteractive,
-  type WhatsAppInteractive,
+  type WhatsAppReplyPayload,
 } from "@/lib/chat/interactive";
 import {
   createTools,
   createWhatsAppButtonsTool,
+  createWhatsAppCarouselTool,
   type ChatBusiness,
 } from "@/lib/chat/tools";
 
@@ -45,8 +47,8 @@ export type BusinessAgentResult = {
   text: string;
   /** Tool names only — safe to log; never log tool inputs (may contain PII). */
   toolCalls: string[];
-  /** WhatsApp reply-button message when the agent chose one. */
-  interactive?: WhatsAppInteractive;
+  /** WhatsApp interactive reply (buttons or product carousel). */
+  interactive?: WhatsAppReplyPayload;
   /** True when generateText/fallback derivation failed and we returned SAFE_AGENT_FALLBACK. */
   degraded?: boolean;
 };
@@ -140,6 +142,7 @@ export async function runBusinessAgent(opts: {
     create_order: allTools.create_order,
     escalate_to_owner: allTools.escalate_to_owner,
     send_whatsapp_buttons: createWhatsAppButtonsTool(),
+    send_whatsapp_carousel: createWhatsAppCarouselTool({ business }),
   };
 
   try {
@@ -164,12 +167,11 @@ export async function runBusinessAgent(opts: {
     // A successful order is a commitment: use the deterministic tool message so
     // the model can never rephrase it into GUI/button language ("tap Pay Now").
     const orderMessage = orderConfirmationFromToolResults(result.steps);
-    const interactive = interactiveFromToolResults(result.steps);
+    const reply = whatsAppReplyFromToolResults(result.steps);
 
-    // Precedence: a completed order beats stale buttons. Otherwise, an
-    // interactive tool result beats any prose the model wrote around it.
-    let text =
-      orderMessage || interactive?.body || (result.text ?? "").trim();
+    // Precedence: a completed order beats stale buttons. Otherwise, the
+    // interactive/carousel tool result beats any prose the model wrote.
+    let text = orderMessage || reply?.body || (result.text ?? "").trim();
     if (!text) {
       text = fallbackFromToolResults(result.steps, business.currency);
     }
@@ -180,7 +182,7 @@ export async function runBusinessAgent(opts: {
     return {
       text,
       toolCalls,
-      ...(interactive && !orderMessage ? { interactive } : {}),
+      ...(reply && !orderMessage ? { interactive: reply } : {}),
     };
   } catch (error) {
     // Never leave the customer with silence: return a deterministic fallback
@@ -196,19 +198,26 @@ export async function runBusinessAgent(opts: {
 }
 
 /**
- * Returns the last valid reply-button payload from `send_whatsapp_buttons`.
- * The tool output is already clamped, but re-sanitize here so a malformed or
- * model-shaped result can never reach the relay.
+ * Returns the last valid WhatsApp GUI payload from the tools. Both carousel
+ * and reply-button results are accepted; the most recent successful tool call
+ * wins. The tool output is already clamped, but re-sanitize here so a
+ * malformed or model-shaped result can never reach the relay.
  */
-function interactiveFromToolResults(
+function whatsAppReplyFromToolResults(
   steps: ReadonlyArray<{ toolResults: ToolResultLike[] }>
-): WhatsAppInteractive | null {
+): WhatsAppReplyPayload | null {
   const results = steps.flatMap((step) => step.toolResults);
   for (let i = results.length - 1; i >= 0; i -= 1) {
     const { toolName, output } = results[i];
-    if (toolName !== "send_whatsapp_buttons") continue;
-    const interactive = sanitizeWhatsAppInteractive(output);
-    if (interactive) return interactive;
+    if (toolName === "send_whatsapp_carousel") {
+      const carousel = sanitizeWhatsAppCarousel(output);
+      if (carousel) return carousel;
+      continue;
+    }
+    if (toolName === "send_whatsapp_buttons") {
+      const interactive = sanitizeWhatsAppInteractive(output);
+      if (interactive) return interactive;
+    }
   }
   return null;
 }

@@ -22,4 +22,4 @@ services:
       - key: TAGLY_SECRET
         sync: false
       - key: META_GRAPH_VERSION
-        value: v22.0
+        value: v23.0
