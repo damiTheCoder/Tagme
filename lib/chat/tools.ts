@@ -20,6 +20,36 @@ export type ChatBusiness = {
   currency: string;
 };
 
+const BROWSE_QUERIES = new Set([
+  "all",
+  "anything",
+  "catalog",
+  "catalogue",
+  "everything",
+  "goods",
+  "item",
+  "items",
+  "menu",
+  "product",
+  "products",
+  "shop",
+  "store",
+  "what do you have",
+  "what do you have available",
+  "what do you have in stock",
+  "what products do you have",
+  "what items do you have",
+  "show me what you have",
+  "show me your products",
+  "show me the catalog",
+  "show me the catalogue",
+  "i want to see products",
+  "what do you sell",
+  "what can i buy",
+  "what do you offer",
+  "what can you offer",
+]);
+
 /**
  * Tools for the public chat agent. All use the admin client (bypasses RLS)
  * since this is unauthenticated public traffic scoped to one business.
@@ -102,14 +132,22 @@ export function createTools(opts: {
 
     search_products: tool({
       description:
-        "Search the product catalog by name. Always use this before quoting a price.",
+        "Search the product catalog by name, keyword, or product ID (e.g. PRD-002). Leave the query empty to list the whole catalog. Always use this before quoting a price.",
       inputSchema: z.object({
-        query: z.string().describe("Product name or keyword to search for"),
+        query: z
+          .string()
+          .optional()
+          .describe(
+            "Product name, keyword, or product ID. Leave empty to list all products."
+          ),
       }),
       execute: async ({ query }) => {
-        const raw = query.trim().toLowerCase().slice(0, 100);
-        const base = raw.replace(/[%_,()"']/g, " ").replace(/\s+/g, " ").trim();
-        if (!base) return [];
+        const raw = (query ?? "").trim().toLowerCase().slice(0, 100);
+        const base = raw
+          .replace(/[%_,()"'?!.]/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        const listAll = !base || BROWSE_QUERIES.has(base);
 
         // Build singular/plural and word-level variants so "shoes" matches a
         // product named "shoe" (and vice versa).
@@ -117,30 +155,35 @@ export function createTools(opts: {
         const add = (term: string) => {
           if (term.length >= 3) terms.add(term);
         };
-        add(base);
-        add(base.endsWith("s") ? base.slice(0, -1) : `${base}s`);
-        for (const word of base.split(" ")) {
-          if (word.length < 3) continue;
-          add(word);
-          add(word.endsWith("s") ? word.slice(0, -1) : `${word}s`);
+        if (!listAll) {
+          add(base);
+          add(base.endsWith("s") ? base.slice(0, -1) : `${base}s`);
+          for (const word of base.split(" ")) {
+            if (word.length < 3) continue;
+            add(word);
+            add(word.endsWith("s") ? word.slice(0, -1) : `${word}s`);
+          }
         }
         const list = [...terms].slice(0, 8);
-        if (list.length === 0) return [];
+        if (!listAll && list.length === 0) return [];
 
         const filter = list
           .map(
             (term) =>
-              `name.ilike.%${term}%,description.ilike.%${term}%,details.ilike.%${term}%`
+              `name.ilike.%${term}%,description.ilike.%${term}%,details.ilike.%${term}%,public_id.ilike.%${term}%`
           )
           .join(",");
 
-        const { data, error } = await admin()
+        const baseQuery = admin()
           .from("products")
           .select("id, public_id, name, price, in_stock, stock_count, description, details")
           .eq("business_id", business.id)
-          .or(filter)
           .order("in_stock", { ascending: false })
           .limit(10);
+
+        const { data, error } = listAll
+          ? await baseQuery
+          : await baseQuery.or(filter);
 
         if (error) {
           console.error("[search_products] query failed", {
