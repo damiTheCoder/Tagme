@@ -1,30 +1,59 @@
 import "server-only";
-import { generateText } from "ai";
+import { generateText, stepCountIs, type ModelMessage } from "ai";
 import { chatModel } from "@/lib/ai/model";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { buildSystemPrompt } from "@/lib/chat/prompt";
 import {
-  buildSystemPrompt,
-  buildWhatsAppGreeting,
-} from "@/lib/chat/prompt";
-import type { ChatBusiness } from "@/lib/chat/tools";
+  sanitizeWhatsAppInteractive,
+  type WhatsAppInteractive,
+} from "@/lib/chat/interactive";
+import {
+  createTools,
+  createWhatsAppButtonsTool,
+  type ChatBusiness,
+} from "@/lib/chat/tools";
 
 /**
- * Non-streaming runner for the WhatsApp relay.
+ * Non-streaming runner for the same business agent used by the web chat.
  *
- * WhatsApp is a greeter only: it never browses, quotes, or takes orders. The
- * reply is the deterministic web-chat link, so the wording can never drift
- * through model paraphrasing. The model call remains so the greeting prompt is
- * exercised, but any non-exact output is replaced with the canonical message.
+ * // ADAPT: Vercel AI SDK `generateText` + ChatBusiness/tools from this repo.
+ * If your canonical agent function differs, keep this signature and delegate:
+ *   runBusinessAgent({ businessId, conversationId, customerId, userMessage })
+ * The relay contract only depends on the returned `{ text, toolCalls }`.
  *
- * The web chat uses `app/api/chat/route.ts` and is unchanged.
+ * Differences from the web route, all deliberate:
+ *   - The text-safe tools plus `send_whatsapp_buttons` are exposed. That tool
+ *     renders as a Meta interactive reply-button message; the web-only card
+ *     tools (`start_shopping_flow`, `show_product_catalog`) stay out.
+ *   - The prompt uses the WhatsApp variant: prices must come from
+ *     search_products, and the agent writes short plain-text lists.
+ *   - The reply is returned as text or an interactive payload instead of a UI
+ *     stream.
  */
+
+const HISTORY_LIMIT = 20;
+const MAX_STEPS = 5;
+
+/**
+ * Deterministic, business-neutral fallback. Persisted as a normal assistant
+ * message so an idempotent replay returns it instead of re-running the agent.
+ */
+export const SAFE_AGENT_FALLBACK =
+  "Sorry — I'm having trouble right now. The business owner has been notified and will get back to you shortly.";
 
 export type BusinessAgentResult = {
   text: string;
   /** Tool names only — safe to log; never log tool inputs (may contain PII). */
   toolCalls: string[];
-  /** True when generateText failed and we returned the deterministic greeting. */
+  /** WhatsApp reply-button message when the agent chose one. */
+  interactive?: WhatsAppInteractive;
+  /** True when generateText/fallback derivation failed and we returned SAFE_AGENT_FALLBACK. */
   degraded?: boolean;
+};
+
+type ToolResultLike = {
+  toolName: string;
+  output: unknown;
 };
 
 export async function runBusinessAgent(opts: {
@@ -32,50 +61,220 @@ export async function runBusinessAgent(opts: {
   conversationId: string;
   customerId: string;
   userMessage: string;
-  /** Customer WhatsApp wa_id, used to build the web-chat link. */
-  senderId: string;
-  /** WhatsApp relay idempotency key. */
+  /** WhatsApp relay idempotency key; optional so web chat is unchanged. */
   metaMessageId?: string | null;
 }): Promise<BusinessAgentResult> {
-  const { businessId, conversationId, userMessage, senderId } = opts;
+  const { businessId, conversationId, customerId, userMessage } = opts;
   const metaMessageId = opts.metaMessageId?.trim() || null;
   const supabase = createAdminClient();
 
-  const { data: businessRow, error: businessError } = await supabase
-    .from("businesses")
-    .select("id, name, slug, description, hours, policies, currency")
-    .eq("id", businessId)
-    .maybeSingle();
+  // LIMITATION: only the last 20 text turns are replayed. Tool results and
+  // order state are not. TODO: for order-aware WhatsApp flows, persist a compact
+  // order summary (last order id, status, total) into the prompt or a
+  // side-channel.
+  const [{ data: businessRow, error: businessError }, { data: customer }, { data: history, error: historyError }] =
+    await Promise.all([
+      supabase
+        .from("businesses")
+        .select("id, name, description, hours, policies, currency")
+        .eq("id", businessId)
+        .maybeSingle(),
+      supabase
+        .from("customers")
+        .select("id, name, phone")
+        .eq("id", customerId)
+        .eq("business_id", businessId)
+        .maybeSingle(),
+      supabase
+        .from("messages")
+        .select("role, content")
+        .eq("conversation_id", conversationId)
+        .in("role", ["user", "assistant"])
+        .order("created_at", { ascending: false })
+        .limit(HISTORY_LIMIT),
+    ]);
 
   if (businessError) throw new Error(businessError.message);
+  if (historyError) throw new Error(historyError.message);
   if (!businessRow) throw new Error("Business not found for agent run.");
 
   const business = businessRow as ChatBusiness;
-  const greeting = buildWhatsAppGreeting(business, senderId);
+
+  const chronological = (history ?? []).slice().reverse();
+  const modelMessages: ModelMessage[] = chronological
+    .filter(
+      (m) =>
+        (m.role === "user" || m.role === "assistant") &&
+        typeof m.content === "string" &&
+        m.content.trim() !== "" &&
+        m.content.trim() !== " "
+    )
+    .map((m) => ({
+      role: m.role as "user" | "assistant",
+      content: m.content.trim(),
+    }));
+
+  // The endpoint inserts the inbound message before calling this helper. Guard
+  // against a timing/read-replica miss so the newest turn is never lost.
+  const last = modelMessages[modelMessages.length - 1];
+  if (!last || last.role !== "user" || last.content !== userMessage) {
+    modelMessages.push({ role: "user", content: userMessage });
+  }
+
+  const allTools = createTools({
+    business,
+    conversationId,
+    customerId,
+    customer: {
+      name: customer?.name ?? null,
+      phone: customer?.phone ?? null,
+    },
+    metaMessageId,
+  });
+
+  // Text-safe subset for WhatsApp plus reply buttons. Keep this list explicit
+  // so a future web-only GUI tool cannot leak into the relay by accident.
+  const tools = {
+    get_business_info: allTools.get_business_info,
+    search_products: allTools.search_products,
+    create_order: allTools.create_order,
+    escalate_to_owner: allTools.escalate_to_owner,
+    send_whatsapp_buttons: createWhatsAppButtonsTool(),
+  };
 
   try {
     const result = await generateText({
       model: chatModel(),
-      system: buildSystemPrompt(business, [], null, "whatsapp", senderId),
-      messages: [{ role: "user", content: userMessage }],
+      system: buildSystemPrompt(
+        business,
+        [],
+        customer?.name ?? null,
+        "whatsapp"
+      ),
+      messages: modelMessages,
+      tools,
+      stopWhen: stepCountIs(MAX_STEPS),
       maxRetries: 1,
     });
 
-    const text = (result.text ?? "").trim();
+    const toolCalls = result.steps.flatMap((step) =>
+      step.toolCalls.map((call) => call.toolName)
+    );
+
+    // A successful order is a commitment: use the deterministic tool message so
+    // the model can never rephrase it into GUI/button language ("tap Pay Now").
+    const orderMessage = orderConfirmationFromToolResults(result.steps);
+    const interactive = interactiveFromToolResults(result.steps);
+
+    // Precedence: a completed order beats stale buttons. Otherwise, an
+    // interactive tool result beats any prose the model wrote around it.
+    let text =
+      orderMessage || interactive?.body || (result.text ?? "").trim();
+    if (!text) {
+      text = fallbackFromToolResults(result.steps, business.currency);
+    }
+    if (!text) {
+      throw new Error("Agent returned no text and no usable tool result.");
+    }
+
     return {
-      // Enforce the exact greeting even if the provider adds or changes words.
-      text: text === greeting ? text : greeting,
-      toolCalls: [],
+      text,
+      toolCalls,
+      ...(interactive && !orderMessage ? { interactive } : {}),
     };
   } catch (error) {
-    // The link is the whole job, so a provider failure should still redirect
-    // the customer instead of leaving them with an apology and no way forward.
-    console.error("[agent] degraded greeting fallback", {
+    // Never leave the customer with silence: return a deterministic fallback
+    // that the route persists and an idempotent replay can return.
+    console.error("[agent] degraded fallback", {
       business_id: businessId,
       conversation_id: conversationId,
       message_id: metaMessageId,
       error: error instanceof Error ? error.message : String(error),
     });
-    return { text: greeting, toolCalls: [], degraded: true };
+    return { text: SAFE_AGENT_FALLBACK, toolCalls: [], degraded: true };
   }
+}
+
+/**
+ * Returns the last valid reply-button payload from `send_whatsapp_buttons`.
+ * The tool output is already clamped, but re-sanitize here so a malformed or
+ * model-shaped result can never reach the relay.
+ */
+function interactiveFromToolResults(
+  steps: ReadonlyArray<{ toolResults: ToolResultLike[] }>
+): WhatsAppInteractive | null {
+  const results = steps.flatMap((step) => step.toolResults);
+  for (let i = results.length - 1; i >= 0; i -= 1) {
+    const { toolName, output } = results[i];
+    if (toolName !== "send_whatsapp_buttons") continue;
+    const interactive = sanitizeWhatsAppInteractive(output);
+    if (interactive) return interactive;
+  }
+  return null;
+}
+
+/**
+ * Returns the stored confirmation sentence from the most recent successful
+ * create_order tool result, if any. The tool owns this wording so the relay
+ * always sends WhatsApp-safe plain text.
+ */
+function orderConfirmationFromToolResults(
+  steps: ReadonlyArray<{ toolResults: ToolResultLike[] }>
+): string | null {
+  const results = steps.flatMap((step) => step.toolResults);
+  for (let i = results.length - 1; i >= 0; i -= 1) {
+    const { toolName, output } = results[i];
+    if (toolName !== "create_order") continue;
+    const out = output as { ok?: boolean; message?: unknown } | null;
+    if (out?.ok && typeof out.message === "string" && out.message.trim()) {
+      return out.message.trim();
+    }
+  }
+  return null;
+}
+
+/**
+ * Deterministic fallbacks for tool-only turns. These are derived from the real
+ * tool output (never invented). The model normally writes its own sentence;
+ * this only runs when the provider returns empty text.
+ */
+function fallbackFromToolResults(
+  steps: ReadonlyArray<{ toolResults: ToolResultLike[] }>,
+  currency: string
+): string {
+  const results = steps.flatMap((step) => step.toolResults);
+
+  for (let i = results.length - 1; i >= 0; i -= 1) {
+    const { toolName, output } = results[i];
+
+    if (toolName === "create_order") {
+      const out = output as {
+        ok?: boolean;
+        error?: string;
+        message?: string;
+        total?: number | string;
+        currency?: string;
+      } | null;
+      if (out?.ok) {
+        if (typeof out.message === "string" && out.message.trim()) {
+          return out.message.trim();
+        }
+        return `Your order has been sent for confirmation. Total: ${out.currency ?? currency} ${out.total}.`;
+      }
+      if (out?.error) return out.error;
+    }
+
+    if (toolName === "escalate_to_owner") {
+      return "I've passed this to the business owner — they'll get back to you shortly.";
+    }
+
+    if (toolName === "search_products" && Array.isArray(output) && output.length > 0) {
+      const lines = (output as Array<{ name?: string; price?: number | string }>)
+        .slice(0, 5)
+        .map((p) => `${p.name ?? "Item"} — ${currency} ${p.price ?? ""}`.trim());
+      return lines.join("\n");
+    }
+  }
+
+  return "";
 }

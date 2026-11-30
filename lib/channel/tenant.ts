@@ -14,14 +14,13 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export type ChannelBusiness = {
   id: string;
   name: string;
-  slug: string;
   description: string | null;
   hours: string | null;
   policies: string | null;
   currency: string;
 };
 
-const PROFILE_COLUMNS = "id, name, slug, description, hours, policies, currency";
+const PROFILE_COLUMNS = "id, name, description, hours, policies, currency";
 
 export async function findBusinessByWhatsAppPhoneId(
   phoneNumberId: string
