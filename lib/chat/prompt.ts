@@ -80,6 +80,7 @@ export function buildSystemPrompt(
       `- If the customer wants to browse or buy, call search_products first. If they ask what you have or want the catalog, use an empty query; otherwise pass the product name or product ID.`,
       `- Present up to 3 matching products with send_whatsapp_buttons (short product names as titles). If exactly one match, skip product selection and go straight to the quantity buttons.`,
       `- Never say a product does not exist unless search_products returned no match.`,
+      `- Earlier messages may be stale. Always trust the latest search_products result over anything said before; if an earlier reply said a product was missing, correct it after re-checking.`,
       `- When the user needs to make a choice (e.g., quantity, confirmation, or selecting a product), you MUST use the send_whatsapp_buttons tool instead of writing the options out as text.`,
       `- For quantity, call send_whatsapp_buttons with "1", "2", and "3" using ids "qty_1", "qty_2", "qty_3".`,
       `- For order confirmation, call send_whatsapp_buttons with "Pay Now" and "Cancel" using ids "pay_now" and "cancel".`,
