@@ -49,7 +49,7 @@ export function buildSystemPrompt(
     lines.push(
       "",
       `Channel: WhatsApp — plain text plus up to 3 tappable reply buttons.`,
-      `Use send_whatsapp_buttons for confirmations and quick choices. Do not tell the user to "look at the screen"; buttons appear in the chat.`,
+      `Use send_whatsapp_buttons only for confirmations and essential quick choices. Do not tell the user to "look at the screen"; buttons appear in the chat.`,
       `Product prices are NOT preloaded on this channel.`,
       `Always call search_products before quoting any price.`,
       `The product catalog returned by search_products is authoritative about what the business sells. If the business description below disagrees with the catalog, trust the catalog.`

@@ -306,7 +306,7 @@ export function createTools(opts: {
 export function createWhatsAppButtonsTool() {
   return tool({
     description:
-      "Show up to 3 WhatsApp reply buttons for a quick choice, such as Yes/No order confirmation. Use this instead of asking the customer to type a confirmation.",
+      "Show up to 3 WhatsApp reply buttons for an essential choice or confirmation, especially order confirmation. Do not use this for every message; plain text is cheaper and more natural for normal replies.",
     inputSchema: z.object({
       body_text: z
         .string()
