@@ -6,13 +6,17 @@ export function IdentityForm({
   businessName,
   businessSlug,
   onDone,
+  initialName = "",
+  initialPhone = "",
 }: {
   businessName: string;
   businessSlug: string;
   onDone: (token: string) => void;
+  initialName?: string;
+  initialPhone?: string;
 }) {
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [name, setName] = useState(initialName);
+  const [phone, setPhone] = useState(initialPhone);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 

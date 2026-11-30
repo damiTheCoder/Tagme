@@ -48,18 +48,32 @@ export function ChatClient({
   initialProducts = [],
   initialInterest = null,
   onPhaseChange,
+  waId = null,
+  waName = null,
 }: {
   businessSlug: string;
   businessName: string;
   initialProducts?: CarouselProduct[];
   initialInterest?: { name: string; publicId: string } | null;
   onPhaseChange?: (phase: "loading" | "identify" | "chat") => void;
+  /** WhatsApp number from ?wa_id=…; creates a session without the form. */
+  waId?: string | null;
+  /** Optional WhatsApp profile name from ?wa_name=… / ?name=…. */
+  waName?: string | null;
 }) {
   const storageKey = `inference-chat:${businessSlug}`;
   const tokenRef = useRef<string | null>(null);
   const lastTsRef = useRef<string | null>(null);
   const seenIdsRef = useRef<Set<string>>(new Set());
+  const identifyPromiseRef = useRef<{
+    waId: string;
+    promise: Promise<boolean>;
+  } | null>(null);
   const [phase, setPhase] = useState<"loading" | "identify" | "chat">("loading");
+  const [identityDefaults, setIdentityDefaults] = useState<{
+    name: string;
+    phone: string;
+  } | null>(null);
 
   useEffect(() => {
     onPhaseChange?.(phase);
@@ -309,7 +323,76 @@ export function ChatClient({
     [businessSlug, setMessages]
   );
 
-  // On mount: token → straight to chat; otherwise show the identity form.
+  /**
+   * WhatsApp handoff: exchange the number in the URL for a conversation token.
+   *
+   * The stored token is sent along so a refresh keeps the same conversation.
+   * The server only reuses it when its customer has the same normalized phone,
+   * so a bare ?wa_id= link can never expose someone else's history.
+   *
+   * The promise is cached because React Strict Mode runs mount effects twice in
+   * development; sharing it avoids creating two conversations per page load.
+   */
+  const identifyWithWhatsApp = useCallback(
+    (storedToken: string | null): Promise<boolean> => {
+      if (!waId) return Promise.resolve(false);
+      if (identifyPromiseRef.current?.waId === waId) {
+        return identifyPromiseRef.current.promise;
+      }
+
+      const promise = (async () => {
+        try {
+          const res = await fetch("/api/chat/identify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              slug: businessSlug,
+              wa_id: waId,
+              name: waName ?? undefined,
+              token: storedToken ?? undefined,
+            }),
+          });
+          const data = await res.json().catch(() => null);
+          if (!res.ok || !data?.ok || typeof data.token !== "string") {
+            return false;
+          }
+          tokenRef.current = data.token;
+          try {
+            localStorage.setItem(storageKey, data.token);
+          } catch {
+            // Storage unavailable — the session still works for this visit.
+          }
+          const historyLoaded = await loadHistory(data.token);
+          if (
+            !historyLoaded &&
+            typeof data.greeting === "string" &&
+            data.greeting.trim()
+          ) {
+            // The session was created but the history fetch failed (offline
+            // blip). Show the server's greeting so the sheet is not empty.
+            setMessages([
+              {
+                id: `local-greeting-${Date.now()}`,
+                role: "assistant",
+                parts: [{ type: "text", text: data.greeting }],
+              },
+            ]);
+          }
+          setPhase("chat");
+          return true;
+        } catch {
+          return false;
+        }
+      })();
+
+      identifyPromiseRef.current = { waId, promise };
+      return promise;
+    },
+    [businessSlug, loadHistory, storageKey, waId, waName]
+  );
+
+  // On mount: a WhatsApp handoff is authoritative; otherwise a stored token
+  // goes straight to chat and a new visitor sees the identity form.
   useEffect(() => {
     let cancelled = false;
     async function init() {
@@ -319,6 +402,16 @@ export function ChatClient({
       } catch {
         stored = null;
       }
+
+      if (waId) {
+        const ok = await identifyWithWhatsApp(stored);
+        if (cancelled) return;
+        if (ok) return;
+        // The auto-session failed (offline, rate limit, expired link). Prefill
+        // the manual form with what the link already told us.
+        setIdentityDefaults({ name: waName ?? "", phone: waId });
+      }
+
       if (!stored) {
         if (!cancelled) setPhase("identify");
         return;
@@ -342,7 +435,7 @@ export function ChatClient({
     return () => {
       cancelled = true;
     };
-  }, [businessSlug, storageKey, loadHistory]);
+  }, [businessSlug, storageKey, loadHistory, waId, waName, identifyWithWhatsApp]);
 
   // Poll for owner notifications (system messages) every 3 seconds.
   // Only the delta is fetched; only unseen system messages are appended,
@@ -442,6 +535,8 @@ export function ChatClient({
         <IdentityForm
           businessName={businessName}
           businessSlug={businessSlug}
+          initialName={identityDefaults?.name ?? ""}
+          initialPhone={identityDefaults?.phone ?? ""}
           onDone={handleIdentified}
         />
       </>

@@ -1,11 +1,11 @@
 import { ChatHeader } from "./chat-header";
 
 /**
- * First-paint shell for /b/[slug].
+ * First-paint shell for the chat bottom sheet.
  *
- * It is server-rendered inside the phone frame, so the customer sees the shop
- * header, a shimmering message area and a disabled composer from the very
- * first frame instead of an empty page while the conversation loads.
+ * It renders inside the sheet, so the customer sees the shop header, a
+ * shimmering message area and a disabled composer from the very first frame
+ * instead of an empty panel while the conversation loads.
  */
 export function ChatSkeleton({ businessName, businessSlug }: { businessName: string; businessSlug?: string }) {
   return (

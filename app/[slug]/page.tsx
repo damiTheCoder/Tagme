@@ -19,12 +19,22 @@ export const metadata: Metadata = {
   other: { "apple-mobile-web-app-capable": "yes" },
 };
 
+function firstParam(value: string | string[] | undefined): string | null {
+  if (Array.isArray(value)) return value[0] ?? null;
+  return typeof value === "string" ? value : null;
+}
+
 export default async function PublicChatPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const { slug } = await params;
+  const query = await searchParams;
+  const waId = firstParam(query.wa_id);
+  const waName = firstParam(query.wa_name) ?? firstParam(query.name);
 
   const supabase = createAdminClient();
   const { data: business } = await supabase
@@ -88,6 +98,8 @@ export default async function PublicChatPage({
       <ChatShell
         businessName={business.name}
         businessSlug={business.slug}
+        waId={waId}
+        waName={waName}
         initialProducts={(products ?? []).map((p) => ({
           id: p.id,
           public_id: p.public_id,

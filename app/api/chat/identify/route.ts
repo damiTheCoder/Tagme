@@ -1,18 +1,23 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { signConversationToken } from "@/lib/chat/token";
+import {
+  signConversationToken,
+  verifyConversationToken,
+} from "@/lib/chat/token";
+import { findOrCreateCustomer } from "@/lib/channel/conversation";
 
 const MAX_IDENTITY_PER_HOUR = 5;
+const MAX_WHATSAPP_IDENTIFY_PER_HOUR = 30;
 const WINDOW_MS = 60 * 60 * 1000;
 
 // In-memory per-IP throttle. Resets on restart and is per-instance —
 // fine for now, revisit with a persistent store if abused at scale.
 const hits = new Map<string, number[]>();
 
-function checkRateLimit(ip: string): boolean {
+function checkRateLimit(ip: string, limit: number): boolean {
   const now = Date.now();
   const recent = (hits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
-  if (recent.length >= MAX_IDENTITY_PER_HOUR) {
+  if (recent.length >= limit) {
     hits.set(ip, recent);
     return false;
   }
@@ -43,7 +48,14 @@ function cleanPhone(raw: unknown): string | null {
   return cleaned;
 }
 
-/** Capture a visitor's name + WhatsApp number before chat starts. */
+/**
+ * Capture a visitor's name + WhatsApp number before chat starts.
+ *
+ * WhatsApp handoff (`wa_id`): the number is trusted enough to create the
+ * customer/session without asking the visitor to retype it. The optional
+ * `token` lets a refresh resume the same conversation, but only when that
+ * conversation's customer has the same normalized phone.
+ */
 export async function POST(req: Request) {
   let body: unknown;
   try {
@@ -55,15 +67,28 @@ export async function POST(req: Request) {
     );
   }
 
-  const { slug, name, phone } = (body ?? {}) as {
+  const { slug, name, phone, wa_id, wa_name, token } = (body ?? {}) as {
     slug?: unknown;
     name?: unknown;
     phone?: unknown;
+    wa_id?: unknown;
+    wa_name?: unknown;
+    token?: unknown;
   };
 
   if (typeof slug !== "string" || !slug.trim()) {
     return NextResponse.json(
       { ok: false, error: "slug is required." },
+      { status: 400 }
+    );
+  }
+
+  const waIdRaw = typeof wa_id === "string" ? wa_id.trim() : "";
+  const waId = waIdRaw.replace(/\D/g, "");
+  const isWhatsAppHandoff = waIdRaw.length > 0;
+  if (isWhatsAppHandoff && (waId.length < 7 || waId.length > 20)) {
+    return NextResponse.json(
+      { ok: false, error: "Please enter a valid WhatsApp number." },
       { status: 400 }
     );
   }
@@ -89,18 +114,25 @@ export async function POST(req: Request) {
     );
   }
 
-  const cleanName =
-    typeof name === "string" && name.trim().length >= 1 && name.trim().length <= 80
+  const providedName =
+    typeof name === "string" && name.trim()
       ? name.trim()
+      : typeof wa_name === "string" && wa_name.trim()
+        ? wa_name.trim()
+        : "";
+  const cleanName =
+    providedName.length >= 1 && providedName.length <= 80
+      ? providedName
       : null;
-  if (!cleanName) {
+  if (!isWhatsAppHandoff && !cleanName) {
     return NextResponse.json(
       { ok: false, error: "Please enter your name (1–80 characters)." },
       { status: 400 }
     );
   }
 
-  const cleanPhoneNumber = cleanPhone(phone);
+  const rawPhone = isWhatsAppHandoff ? waId : phone;
+  const cleanPhoneNumber = cleanPhone(rawPhone);
   if (!cleanPhoneNumber) {
     return NextResponse.json(
       {
@@ -111,62 +143,119 @@ export async function POST(req: Request) {
     );
   }
 
-  if (!checkRateLimit(clientIp(req))) {
+  const rateLimit = isWhatsAppHandoff
+    ? MAX_WHATSAPP_IDENTIFY_PER_HOUR
+    : MAX_IDENTITY_PER_HOUR;
+  if (!checkRateLimit(clientIp(req), rateLimit)) {
     return NextResponse.json(
       { ok: false, error: "Too many attempts. Please try again later." },
       { status: 429 }
     );
   }
 
-  const { data: customer, error: customerError } = await supabase
-    .from("customers")
-    .insert({
-      business_id: business.id,
-      name: cleanName,
-      phone: cleanPhoneNumber,
-    })
-    .select("id")
-    .single();
-  if (customerError || !customer) {
+  let customer: { id: string; name: string | null; phone: string | null };
+  try {
+    customer = await findOrCreateCustomer({
+      supabase,
+      businessId: business.id,
+      // Store WhatsApp handoffs in international form. Matching still happens
+      // on phone_normalized, so "+234…" and "234…" resolve to one customer.
+      senderId: isWhatsAppHandoff ? `+${waId}` : cleanPhoneNumber,
+      senderName: cleanName,
+    });
+  } catch (error) {
+    console.error(
+      "[chat/identify] customer lookup failed",
+      error instanceof Error ? error.message : error
+    );
     return NextResponse.json(
       { ok: false, error: "Could not start chatting. Try again." },
       { status: 500 }
     );
   }
 
-  const { data: conversation, error: conversationError } = await supabase
-    .from("conversations")
-    .insert({
-      business_id: business.id,
-      customer_id: customer.id,
-      status: "active",
-    })
-    .select("id")
-    .single();
-  if (conversationError || !conversation) {
+  let conversationId: string | null = null;
+  let greeting: string | null = null;
+
+  // Resume the current conversation only when the stored token proves it
+  // belongs to this same WhatsApp number. Without that proof, always create a
+  // fresh conversation so ?wa_id=<someone else> cannot read their history.
+  if (isWhatsAppHandoff && typeof token === "string" && token) {
+    const verifiedId = verifyConversationToken(token);
+    if (verifiedId) {
+      const { data: conv } = await supabase
+        .from("conversations")
+        .select("id, business_id, customer_id, customers(phone_normalized)")
+        .eq("id", verifiedId)
+        .maybeSingle();
+
+      const convCustomer = conv?.customers as
+        | { phone_normalized: string | null }
+        | { phone_normalized: string | null }[]
+        | null;
+      const customerRow = Array.isArray(convCustomer)
+        ? convCustomer[0]
+        : convCustomer;
+
+      if (
+        conv &&
+        conv.business_id === business.id &&
+        customerRow?.phone_normalized === waId
+      ) {
+        conversationId = conv.id;
+      }
+    }
+  }
+
+  if (!conversationId) {
+    const now = new Date().toISOString();
+    const { data: conversation, error: conversationError } = await supabase
+      .from("conversations")
+      .insert({
+        business_id: business.id,
+        customer_id: customer.id,
+        status: "active",
+        channel: "web",
+        last_message_at: now,
+      })
+      .select("id")
+      .single();
+    if (conversationError || !conversation) {
+      return NextResponse.json(
+        { ok: false, error: "Could not start chatting. Try again." },
+        { status: 500 }
+      );
+    }
+    conversationId = conversation.id;
+
+    const displayName = customer.name?.trim() || cleanName;
+    const firstName = displayName?.split(/\s+/)[0];
+    greeting = firstName
+      ? `Hi ${firstName} 👋 welcome to ${business.name}. What can I get for you today?`
+      : `Hi 👋 welcome to ${business.name}. What can I get for you today?`;
+
+    await supabase.from("messages").insert({
+      conversation_id: conversationId,
+      role: "assistant",
+      content: greeting,
+    });
+    await supabase
+      .from("conversations")
+      .update({ last_message_at: now })
+      .eq("id", conversationId);
+  }
+
+  if (!conversationId) {
     return NextResponse.json(
       { ok: false, error: "Could not start chatting. Try again." },
       { status: 500 }
     );
   }
-
-  const firstName = cleanName.split(/\s+/)[0];
-  const greeting = `Hi ${firstName} 👋 welcome to ${business.name}. What can I get for you today?`;
-  const now = new Date().toISOString();
-  await supabase.from("messages").insert({
-    conversation_id: conversation.id,
-    role: "assistant",
-    content: greeting,
-  });
-  await supabase
-    .from("conversations")
-    .update({ last_message_at: now })
-    .eq("id", conversation.id);
 
   return NextResponse.json({
     ok: true,
-    token: signConversationToken(conversation.id),
-    conversationId: conversation.id,
+    token: signConversationToken(conversationId),
+    conversationId,
     greeting,
   });
 }
