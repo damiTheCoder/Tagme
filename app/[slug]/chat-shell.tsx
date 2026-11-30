@@ -59,16 +59,17 @@ export function ChatShell({
   const closed = !isOpen && entered;
 
   return (
-    <div className="relative min-h-[100dvh] overflow-hidden bg-zinc-950">
-      {/* Fake storefront. It blurs and zooms slightly while the sheet is open,
-          then settles back when the visitor closes the drawer. */}
+    <div className="relative min-h-[100dvh] overflow-hidden bg-[#efeae2] dark:bg-[#0b141a]">
+      {/* Fake WhatsApp chat. It blurs while the sheet is open so the drawer
+          feels like it is sitting on top of the app the customer came from. */}
       <div
         className={`absolute inset-0 transition-[filter,transform] duration-300 ease-out motion-reduce:transition-none ${
-          open ? "scale-105 blur-[2px]" : "scale-100 blur-0"
+          open ? "blur-[3px]" : "blur-0"
         }`}
       >
         <StorefrontBackdrop
           businessName={businessName}
+          businessSlug={businessSlug}
           coverImageUrl={coverImageUrl}
           products={initialProducts}
         />
@@ -81,7 +82,7 @@ export function ChatShell({
         tabIndex={open ? 0 : -1}
         onClick={() => setIsOpen(false)}
         className={`fixed inset-0 z-20 bg-black transition-opacity duration-300 motion-reduce:transition-none ${
-          open ? "opacity-40" : "pointer-events-none opacity-0"
+          open ? "opacity-20" : "pointer-events-none opacity-0"
         }`}
       />
 

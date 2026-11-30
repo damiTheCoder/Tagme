@@ -8,14 +8,21 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   interactiveWidget: "resizes-content",
-  themeColor: "#ffffff",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#efeae2" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b141a" },
+  ],
 };
 
 export const metadata: Metadata = {
   title: "Chat with the shop · Tagly",
   description:
     "Message the shop, browse products and place an order with Tagly.",
-  appleWebApp: { capable: true, title: "Tagly", statusBarStyle: "default" },
+  appleWebApp: {
+    capable: true,
+    title: "Tagly",
+    statusBarStyle: "black-translucent",
+  },
   other: { "apple-mobile-web-app-capable": "yes" },
 };
 
