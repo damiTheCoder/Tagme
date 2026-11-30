@@ -213,11 +213,11 @@ export function DashboardShell({
     <TooltipProvider>
       <div className="flex min-h-screen bg-white dark:bg-zinc-950">
         {/* Desktop sidebar */}
-        <aside className="hidden w-64 shrink-0 bg-white dark:bg-zinc-950 md:block">
+        <aside className="hidden w-64 shrink-0 md:block">
           <div className="sticky top-0 h-screen overflow-hidden p-4 pt-2">{nav}</div>
         </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col md:mt-2 md:rounded-tl-3xl md:bg-gray-50 dark:md:bg-zinc-900/40">
+        <div className="flex min-w-0 flex-1 flex-col md:mt-2 md:rounded-tl-3xl md:border-l md:border-t md:border-gray-300 md:bg-gray-100 dark:md:border-zinc-700 dark:md:bg-zinc-900/50">
           {impersonating && (
             <div className="z-40 bg-red-600 px-6 py-2 text-center text-sm font-medium text-white">
               Viewing as {businessName} —{" "}
@@ -227,7 +227,7 @@ export function DashboardShell({
             </div>
           )}
           {/* Top bar */}
-          <header className="sticky top-0 z-30 bg-white md:top-2 md:rounded-tl-3xl md:bg-gray-50 dark:bg-zinc-950 dark:md:bg-zinc-900/40">
+          <header className="sticky top-0 z-30 bg-white md:top-2 md:rounded-tl-3xl md:bg-gray-100 dark:bg-zinc-950 dark:md:bg-zinc-900/50">
             <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2 md:px-6 md:py-4">
               <Link href="/dashboard" className="flex items-center md:hidden">
                 <Image
