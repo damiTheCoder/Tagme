@@ -104,7 +104,7 @@ export function YearHeatmap({
   });
 
   const levelClass = (total: number): string => {
-    if (total <= 0) return "bg-gray-100 dark:bg-zinc-800";
+    if (total <= 0) return "bg-gray-200 dark:bg-zinc-700";
     const levels = color === "red" ? RED_LEVELS : BLUE_LEVELS;
     const t = total / Math.max(1, max);
     if (t <= 0.25) return levels[0];
@@ -191,7 +191,7 @@ export function YearHeatmap({
 
       <div className="flex items-center gap-1.5 text-[11px] text-gray-500">
         <span>Less</span>
-        <span className="h-3 w-3 rounded-[3px] bg-gray-100 dark:bg-zinc-800" />
+        <span className="h-3 w-3 rounded-[3px] bg-gray-200 dark:bg-zinc-700" />
         {(color === "red" ? RED_LEVELS : BLUE_LEVELS).map((c) => (
           <span key={c} className={`h-3 w-3 rounded-[3px] ${c}`} />
         ))}
