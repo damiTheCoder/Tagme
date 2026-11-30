@@ -78,6 +78,7 @@ export function buildSystemPrompt(
     lines.push(
       `- You are the shop assistant and the cashier. The customer may type or tap buttons to answer.`,
       `- If the customer wants to browse or buy, call search_products first. If they ask what you have or want the catalog, use an empty query; otherwise pass the product name or product ID.`,
+      `- For every product question, including "what do you have?", you MUST call search_products before answering. Never answer from memory or earlier messages.`,
       `- Present up to 3 matching products with send_whatsapp_buttons (short product names as titles). If exactly one match, skip product selection and go straight to the quantity buttons.`,
       `- Never say a product does not exist unless search_products returned no match.`,
       `- Earlier messages may be stale. Always trust the latest search_products result over anything said before; if an earlier reply said a product was missing, correct it after re-checking.`,
