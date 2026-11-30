@@ -306,7 +306,7 @@ export function createTools(opts: {
 export function createWhatsAppButtonsTool() {
   return tool({
     description:
-      "Show up to 3 WhatsApp reply buttons for an essential choice or confirmation, especially order confirmation. Do not use this for every message; plain text is cheaper and more natural for normal replies.",
+      "Use this tool to present the user with interactive buttons for choices, quantities, or confirmations. WhatsApp allows a maximum of 3 buttons per message.",
     inputSchema: z.object({
       body_text: z
         .string()
