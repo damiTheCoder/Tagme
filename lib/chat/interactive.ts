@@ -86,6 +86,8 @@ export type WhatsAppCarousel = {
   type: "carousel";
   body: string;
   cards: WhatsAppCarouselCard[];
+  /** Plain-text fallback for relay versions that do not support carousel yet. */
+  reply?: string;
 };
 
 export type WhatsAppReplyPayload = WhatsAppInteractive | WhatsAppCarousel;
@@ -368,7 +370,16 @@ export function sanitizeWhatsAppCarousel(
     .filter((card): card is WhatsAppCarouselCard => card != null);
 
   if (!body || cards.length < 2) return null;
-  return { type: "carousel", body, cards };
+  const fallback =
+    typeof (candidate as { reply?: unknown }).reply === "string"
+      ? (candidate as { reply: string }).reply.trim().slice(0, 1024)
+      : "";
+  return {
+    type: "carousel",
+    body,
+    cards,
+    ...(fallback ? { reply: fallback } : {}),
+  };
 }
 
 /**

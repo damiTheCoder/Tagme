@@ -488,6 +488,9 @@ export function createWhatsAppCarouselTool(opts: {
         type: "carousel" as const,
         body: (body_text ?? "Pick a product:").trim().slice(0, 1024),
         cards,
+        reply: `Here's what we have: ${cards
+          .map((card) => card.name)
+          .join(", ")}. Tap a product to choose.`,
       };
     },
   });
