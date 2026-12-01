@@ -191,7 +191,7 @@ export default function PrivacyPolicyPage() {
         provider retains short-lived backups before they rotate.
       </p>
 
-      <h2>7. Deleting your data</h2>
+      <h2 id="data-deletion">7. Deleting your data</h2>
       <p>
         You can remove Tagly&rsquo;s access at any time, in either of these ways:
       </p>
@@ -258,7 +258,7 @@ export default function PrivacyPolicyPage() {
         you accept the revised policy.
       </p>
 
-      <h2>13. Contact us</h2>
+      <h2 id="contact">13. Contact us</h2>
       <p>
         Questions about this policy or your data? Email{" "}
         <a href="mailto:support@usetagly.link">support@usetagly.link</a> and we will
