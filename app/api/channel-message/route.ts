@@ -56,12 +56,50 @@ type RelayBody = {
   sender_id?: unknown;
   sender_name?: unknown;
   message?: unknown;
+  message_type?: unknown;
+  interactive_id?: unknown;
+  interactive_title?: unknown;
   timestamp?: unknown;
   message_id?: unknown;
 };
 
 function text(value: unknown, max: number): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+const INTERACTIVE_LABELS: Record<string, string> = {
+  pay_now: "Pay Now",
+  cancel: "Cancel",
+  btn_yes: "Yes",
+  btn_no: "No",
+  qty_custom: "Custom",
+};
+
+/**
+ * WhatsApp button taps arrive as an opaque reply id plus a visible label. The
+ * relay already converts them, but a tap must never become an empty message, so
+ * the same rules run here as a second line of defence. This also lets older
+ * relay versions keep working after they are updated.
+ */
+function normalizeInboundMessage(input: {
+  message: string;
+  interactiveId: string;
+  interactiveTitle: string;
+}): string {
+  const id = input.interactiveId;
+  if (!id) return input.message;
+
+  if (/^qty_\d+$/.test(id)) return id.slice(4);
+  if (id === "qty_custom") return input.interactiveTitle || "Custom";
+  if (id.startsWith("select_product_")) {
+    return `Selected: ${id.slice("select_product_".length)}`;
+  }
+  // A product public id used directly as a row/button id (e.g. "PRD-002").
+  if (/^[A-Za-z]{2,6}[-_]\d+$/.test(id)) return `Selected: ${id}`;
+
+  return (
+    input.interactiveTitle || INTERACTIVE_LABELS[id] || input.message || id
+  );
 }
 
 /**
@@ -94,8 +132,27 @@ export async function POST(req: Request) {
   const phoneNumberId = text(body.channel_account_id, 64);
   const senderId = text(body.sender_id, 64);
   const senderName = text(body.sender_name, 200) || null;
-  const message = text(body.message, MAX_MESSAGE_CHARS);
+  const rawMessage = text(body.message, MAX_MESSAGE_CHARS);
   const messageId = text(body.message_id, 200) || null;
+
+  // Interactive taps: text, button, list and carousel replies all end up as
+  // plain text before the agent runs.
+  const interactiveId = text(body.interactive_id, 200);
+  const interactiveTitle = text(body.interactive_title, 200);
+  const messageType =
+    text(body.message_type, 40).toLowerCase() ||
+    (interactiveId ? "interactive" : "text");
+  const isTap =
+    Boolean(interactiveId) ||
+    messageType === "interactive" ||
+    messageType === "button";
+  const message = isTap
+    ? normalizeInboundMessage({
+        message: rawMessage,
+        interactiveId,
+        interactiveTitle,
+      })
+    : rawMessage;
 
   if (!phoneNumberId || !senderId || !message) {
     return channelJson(
@@ -127,6 +184,22 @@ export async function POST(req: Request) {
     }
 
     const supabase = createAdminClient();
+
+    // Tap diagnostics: shows `message_type: "interactive"` in Vercel logs so a
+    // dropped or mislabelled button reply is visible without guessing.
+    if (isTap) {
+      console.log(
+        JSON.stringify({
+          event: "channel_message_tap",
+          business_id: business.id,
+          sender_id: senderId,
+          message_type: messageType,
+          interactive_id: interactiveId || null,
+          interactive_title: interactiveTitle || null,
+          normalized: message.slice(0, 120),
+        })
+      );
+    }
 
     // 3. Idempotency: if the assistant reply already exists, return it.
     let existingUser: { id: string; created_at: string } | null = null;
@@ -311,6 +384,7 @@ export async function POST(req: Request) {
         event: "channel_message",
         outcome: degraded ? "degraded_reply" : "replied",
         reply_type: agent.interactive ? "interactive" : "text",
+        message_type: messageType,
         business_id: business.id,
         sender_id: senderId,
         message_id: messageId,
