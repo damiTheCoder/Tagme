@@ -9,7 +9,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { WhatsAppIcon } from "@/components/marketing/social-icons";
 
 type FBLoginResponse = {
-  authResponse?: { code?: string } | null;
+  authResponse?: {
+    accessToken?: string;
+    expiresIn?: number;
+    grantedScopes?: string;
+  } | null;
   status?: string;
 };
 
@@ -47,17 +51,20 @@ type Props = {
   graphVersion: string;
 };
 
-type PendingSignup = {
-  code?: string;
-  wabaId?: string;
-  phoneNumberId?: string;
-};
-
 const STEPS = [
   "Tap Connect and log in to Meta.",
-  "Choose the WhatsApp Business number you want to use.",
-  "Finish the setup — your shop goes live automatically.",
+  "Approve WhatsApp access for your business.",
+  "Tagly finds your WhatsApp number and goes live automatically.",
 ];
+
+// Standard WhatsApp permissions. With these, the server can read the business,
+// its WhatsApp Business Account and phone numbers directly from the Graph API —
+// no Tech Provider status and no Embedded Signup session info needed.
+const WHATSAPP_SCOPES = [
+  "whatsapp_business_management",
+  "whatsapp_business_messaging",
+  "business_management",
+].join(",");
 
 const EMBEDDED_SIGNUP_TYPE = "WA_EMBEDDED_SIGNUP";
 
@@ -102,111 +109,86 @@ export function WhatsAppConnect({
   const [message, setMessage] = useState("");
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
 
-  const pending = useRef<PendingSignup>({});
+  // Account IDs that may arrive from the SDK message event. They are only
+  // hints: the server discovers everything from the access token.
+  const hints = useRef<{ wabaId?: string; phoneNumberId?: string }>({});
   const submitting = useRef(false);
-  const signupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const graceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const clearSignupTimer = useCallback(() => {
-    if (signupTimer.current) {
-      clearTimeout(signupTimer.current);
-      signupTimer.current = null;
-    }
-    if (graceTimer.current) {
-      clearTimeout(graceTimer.current);
-      graceTimer.current = null;
-    }
-  }, []);
-
-  const armSignupTimer = useCallback(() => {
-    if (signupTimer.current) return;
-    // The session-info message normally arrives at the same time as the login
-    // callback. If it never does, unlock the button so the owner can retry.
-    signupTimer.current = setTimeout(() => {
+  const finishConnection = useCallback(
+    async (accessToken: string) => {
       if (submitting.current) return;
-      console.warn(
-        "[whatsapp] Timed out waiting for WA_EMBEDDED_SIGNUP. Check the 'Embedded Signup Event' console log.",
-        { hadCode: Boolean(pending.current.code) }
-      );
-      pending.current = {};
-      setStatus("error");
-      setMessage(
-        "Meta did not return the account details. Please try connecting again."
-      );
-    }, 20000);
-  }, []);
+      submitting.current = true;
+      setStatus("saving");
+      setMessage("Finishing setup with Meta…");
 
-  const finishSignup = useCallback(async () => {
-    const { code, wabaId: pendingWabaId, phoneNumberId: pendingPhoneId } =
-      pending.current;
+      try {
+        const res = await fetch("/api/whatsapp/connect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            access_token: accessToken,
+            waba_id: hints.current.wabaId ?? "",
+            phone_number_id: hints.current.phoneNumberId ?? "",
+            business_id: businessId,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          error?: string;
+          phone_number_id?: string;
+          waba_id?: string;
+          token_long_lived?: boolean;
+        };
 
-    // The code arrives from FB.login. The WABA and phone IDs arrive from the
-    // WA_EMBEDDED_SIGNUP message event, but some Meta app configurations never
-    // post them. The server recovers both from the token, so the code alone is
-    // enough to finish.
-    if (!code || submitting.current) return;
+        if (!res.ok || data.ok === false) {
+          throw new Error(data.error || "Could not connect WhatsApp.");
+        }
 
-    submitting.current = true;
-    clearSignupTimer();
-    setStatus("saving");
-    setMessage("Finishing setup with Meta…");
+        console.log("WhatsApp Connection Saved:", {
+          wabaId: data.waba_id ?? hints.current.wabaId ?? null,
+          phoneNumberId:
+            data.phone_number_id ?? hints.current.phoneNumberId ?? null,
+          tokenLongLived: data.token_long_lived ?? null,
+        });
 
-    try {
-      const res = await fetch("/api/whatsapp/connect", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          code,
-          waba_id: pendingWabaId,
-          phone_number_id: pendingPhoneId ?? "",
-          business_id: businessId,
-        }),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        error?: string;
-        phone_number_id?: string;
-        waba_id?: string;
-      };
-
-      if (!res.ok || data.ok === false) {
-        throw new Error(data.error || "Could not connect WhatsApp.");
+        setConnected(true);
+        setPhoneNumberId(
+          data.phone_number_id || hints.current.phoneNumberId || null
+        );
+        setWabaId(data.waba_id || hints.current.wabaId || null);
+        setConnectedAt(new Date().toISOString());
+        setStatus("success");
+        setMessage(
+          data.token_long_lived === false
+            ? "WhatsApp is connected, but Meta did not issue a long-lived token. Reconnect before it expires."
+            : "WhatsApp is connected. Customers can message your shop now."
+        );
+        router.refresh();
+      } catch (error) {
+        setStatus("error");
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : "Could not connect WhatsApp. Please try again."
+        );
+      } finally {
+        submitting.current = false;
+        hints.current = {};
       }
+    },
+    [businessId, router]
+  );
 
-      setConnected(true);
-      setPhoneNumberId(data.phone_number_id || pendingPhoneId || null);
-      setWabaId(data.waba_id || pendingWabaId || null);
-      setConnectedAt(new Date().toISOString());
-      setStatus("success");
-      setMessage("WhatsApp is connected. Customers can message your shop now.");
-      pending.current = {};
-      router.refresh();
-    } catch (error) {
-      setStatus("error");
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Could not connect WhatsApp. Please try again."
-      );
-      pending.current = {};
-    } finally {
-      submitting.current = false;
-    }
-  }, [businessId, clearSignupTimer, router]);
-
-  // Load the Facebook JS SDK once, then initialise it for Embedded Signup.
+  // Load the Facebook JS SDK once, then initialise it for Facebook Login.
   useEffect(() => {
-    console.log("[whatsapp] Embedded Signup configuration", {
+    console.log("[whatsapp] Facebook Login configuration", {
       appId: metaAppId ? "present" : "missing",
-      configId: metaConfigId ? "present" : "missing",
       graphVersion,
+      scopes: WHATSAPP_SCOPES,
+      // Retained for compatibility with existing environment variables. The
+      // token flow does not use an Embedded Signup configuration ID.
+      legacyConfigId: metaConfigId ? "present" : "missing",
     });
-
-    if (!metaConfigId) {
-      console.warn(
-        "[whatsapp] NEXT_PUBLIC_META_CONFIG_ID is not set. Embedded Signup will run without a Login for Business configuration, which can skip WA_EMBEDDED_SIGNUP session info."
-      );
-    }
 
     if (!metaAppId) return;
 
@@ -236,10 +218,10 @@ export function WhatsAppConnect({
     document.body.appendChild(script);
   }, [metaAppId, metaConfigId, graphVersion]);
 
-  // Meta posts the selected WABA and phone number to the window during
-  // Embedded Signup. Capture them and combine with the OAuth code.
+  // Some SDK configurations post WA_EMBEDDED_SIGNUP with the selected account.
+  // We do not depend on it, but capturing the IDs lets the server skip a lookup.
   useEffect(() => {
-    console.log("Embedded Signup listener ready");
+    console.log("WhatsApp signup listener ready");
 
     function onMessage(event: MessageEvent) {
       let host = "";
@@ -249,33 +231,16 @@ export function WhatsAppConnect({
         host = "";
       }
 
-      // Accept facebook.com and any Facebook subdomain, including
-      // www.facebook.com, web.facebook.com, and business.facebook.com. Some
-      // SDK builds relay the event through the parent page, so also allow our
-      // own origin; the server still verifies the code with Meta.
       const fromFacebook =
         host === "facebook.com" || host.endsWith(".facebook.com");
       const fromSamePage = event.origin === window.location.origin;
-      const trustedOrigin = fromFacebook || fromSamePage;
 
-      // Parse first. Other SDK/page messages are common and must not be
-      // mistaken for a failed Embedded Signup event.
+      // Parse first so unrelated SDK/page messages are never mistaken for a
+      // signup event.
       let root = asRecord(parseJson(event.data));
-      if (!root) {
-        if (fromFacebook) {
-          console.debug(
-            "[whatsapp] Ignoring non-JSON Facebook message:",
-            event.data
-          );
-        }
-        return;
-      }
+      if (!root) return;
 
       let type = asId(root.type).toUpperCase();
-
-      // Normally the payload is { type, event, data }. Some SDK versions have
-      // posted the whole object as a JSON string inside `data`, so unwrap that
-      // one extra level if needed.
       const nestedRoot = asRecord(parseJson(root.data));
       if (type !== EMBEDDED_SIGNUP_TYPE && nestedRoot) {
         const nestedType = asId(nestedRoot.type).toUpperCase();
@@ -285,125 +250,51 @@ export function WhatsAppConnect({
         }
       }
 
-      if (type !== EMBEDDED_SIGNUP_TYPE) {
-        // Same-page messages from Next.js, browser extensions, and the
-        // Facebook SDK itself are normal. Keep them out of the main log.
-        console.debug("[whatsapp] Ignoring non-signup message:", {
-          origin: event.origin,
-          type: type || "(none)",
-        });
-        return;
-      }
+      if (type !== EMBEDDED_SIGNUP_TYPE) return;
 
-      // This is the event we actually care about. Log the exact payload so a
-      // failure can be diagnosed from the browser console.
-      console.log("Embedded Signup Event:", event.data);
-      console.log("Embedded Signup Event Origin:", event.origin);
+      console.log("WhatsApp Signup Event:", event.data);
+      console.log("WhatsApp Signup Event Origin:", event.origin);
 
-      if (!trustedOrigin) {
+      if (!fromFacebook && !fromSamePage) {
         console.warn(
-          "Rejected Embedded Signup event from untrusted origin:",
+          "Rejected WhatsApp signup event from untrusted origin:",
           event.origin
         );
         return;
       }
 
-      if (fromSamePage) {
-        console.warn(
-          "[whatsapp] Embedded Signup event was relayed from the page origin. Expected a facebook.com origin."
-        );
-      }
-
       let details = asRecord(parseJson(root.data)) ?? {};
-      // Merge a second data level when Meta wraps the asset IDs again.
       const innerDetails = asRecord(parseJson(details.data));
-      if (innerDetails) {
-        details = { ...details, ...innerDetails };
-      }
+      if (innerDetails) details = { ...details, ...innerDetails };
 
-      const pick = (key: string) =>
-        asId(details[key]) || asId(root[key]);
-      const eventName = (
-        asId(root.event) || asId(details.event)
-      ).toUpperCase();
-      const newPhoneId =
-        pick("phone_number_id") || pick("phoneNumberId");
+      const pick = (key: string) => asId(details[key]) || asId(root[key]);
+      const newPhoneId = pick("phone_number_id") || pick("phoneNumberId");
       const wabaList = Array.isArray(details.waba_ids)
         ? details.waba_ids
         : Array.isArray(root.waba_ids)
           ? root.waba_ids
           : [];
-      const newWabaId =
-        pick("waba_id") || pick("wabaId") || asId(wabaList[0]);
+      const newWabaId = pick("waba_id") || pick("wabaId") || asId(wabaList[0]);
 
-      // The OAuth code normally comes from the FB.login callback, but some
-      // Embedded Signup configurations include it in the message payload too.
-      const eventCode = pick("code");
-      if (eventCode) pending.current.code = eventCode;
+      if (newPhoneId) hints.current.phoneNumberId = newPhoneId;
+      if (newWabaId) hints.current.wabaId = newWabaId;
 
-      console.log("Embedded Signup Parsed:", {
-        event: eventName,
-        wabaId: newWabaId || null,
-        phoneNumberId: newPhoneId || null,
-        hasCode: Boolean(pending.current.code),
+      console.log("WhatsApp Signup Parsed:", {
+        event: asId(root.event) || asId(details.event) || null,
+        wabaId: hints.current.wabaId ?? null,
+        phoneNumberId: hints.current.phoneNumberId ?? null,
       });
-
-      // Successful flows use FINISH in v4. Older/coexistence variants append a
-      // qualifier, so accept any FINISH_* event.
-      const isFinish =
-        eventName === "FINISH" ||
-        eventName.startsWith("FINISH_") ||
-        (!eventName && Boolean(newPhoneId || newWabaId));
-
-      if (isFinish) {
-        if (newPhoneId) pending.current.phoneNumberId = newPhoneId;
-        if (newWabaId) pending.current.wabaId = newWabaId;
-
-        // Older app configurations post FINISH without any account IDs. The
-        // server can still resolve them from the OAuth token, so keep going as
-        // long as we have (or expect) a code.
-        if (!newWabaId) {
-          console.warn(
-            "[whatsapp] Embedded Signup finished without a WABA ID. Falling back to server-side discovery."
-          );
-        }
-
-        if (newPhoneId) setMessage("Number selected. Finishing setup…");
-        void finishSignup();
-        return;
-      }
-
-      if (eventName === "CANCEL") {
-        pending.current = {};
-        clearSignupTimer();
-        setStatus("idle");
-        setMessage("Connection cancelled. You can try again any time.");
-        return;
-      }
-
-      if (eventName === "ERROR") {
-        pending.current = {};
-        clearSignupTimer();
-        setStatus("error");
-        const detail =
-          asId(details.error_message) ||
-          asId(root.error_message) ||
-          "Meta could not complete the WhatsApp connection.";
-        setMessage(detail);
-      }
     }
 
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [clearSignupTimer, finishSignup]);
-
-  useEffect(() => () => clearSignupTimer(), [clearSignupTimer]);
+  }, []);
 
   function startConnect() {
     if (!metaAppId) {
       setStatus("error");
       setMessage(
-        "WhatsApp Embedded Signup is not configured. Add META_APP_ID to the environment."
+        "WhatsApp is not configured. Add META_APP_ID to the environment."
       );
       return;
     }
@@ -413,91 +304,59 @@ export function WhatsAppConnect({
       return;
     }
 
-    pending.current = {};
+    hints.current = {};
     setConfirmingDisconnect(false);
     setStatus("connecting");
     setMessage("Opening Meta…");
-    clearSignupTimer();
 
     const options: Record<string, unknown> = {
-      response_type: "code",
-      override_default_response_type: true,
-      extras: {
-        setup: {},
-        // v4 sends session info automatically, but older Meta app
-        // configurations only post WA_EMBEDDED_SIGNUP when this is present.
-        sessionInfoVersion: "3",
-      },
+      scope: WHATSAPP_SCOPES,
+      return_scopes: true,
+      // Re-ask for anything previously declined.
+      auth_type: "rerequest",
     };
-    if (metaConfigId) options.config_id = metaConfigId;
 
-    // No redirect_uri is passed on purpose. Embedded Signup returns the code
-    // through the SDK callback, and any redirect_uri sent here has to match the
-    // app's OAuth settings byte-for-byte or Meta fails the token exchange with
-    // OAuthException error_subcode 36008.
+    // No redirect_uri and no Embedded Signup extras. The standard login returns
+    // a user access token, which the server exchanges for a 60-day token and
+    // uses to read the business, WABA and phone number.
     console.log("[whatsapp] FB.login options", {
-      response_type: options.response_type,
-      override_default_response_type: options.override_default_response_type,
-      config_id: metaConfigId || null,
+      scope: WHATSAPP_SCOPES,
+      return_scopes: true,
       sends_redirect_uri: false,
     });
 
     window.FB.login((response) => {
-      const callbackCode = response.authResponse?.code;
-      console.log("Embedded Signup Login Response:", {
+      const auth = response.authResponse ?? null;
+      const accessToken = asId(auth?.accessToken);
+
+      console.log("WhatsApp Login Response:", {
         status: response.status ?? null,
-        hasCode: Boolean(callbackCode),
-        hasWabaId: Boolean(pending.current.wabaId),
-        hasPhoneNumberId: Boolean(pending.current.phoneNumberId),
+        hasAccessToken: Boolean(accessToken),
+        grantedScopes: auth?.grantedScopes ?? null,
       });
 
-      if (callbackCode) pending.current.code = callbackCode;
-
-      if (!pending.current.code) {
-        // The message event can deliver the code before/after this callback.
-        // Keep any WABA/phone IDs that already arrived and wait for it.
-        if (pending.current.wabaId) {
-          setStatus("saving");
-          setMessage("Finishing setup with Meta…");
-          armSignupTimer();
-          void finishSignup();
-          return;
+      if (auth?.grantedScopes) {
+        const granted = auth.grantedScopes.split(",").map((s) => s.trim());
+        const missing = WHATSAPP_SCOPES.split(",").filter(
+          (scope) => !granted.includes(scope)
+        );
+        if (missing.length > 0) {
+          console.warn("[whatsapp] Missing granted scopes:", missing);
         }
+      }
 
-        pending.current = {};
-        clearSignupTimer();
+      if (!accessToken) {
         setStatus("idle");
         setMessage("Signup was cancelled. You can try again any time.");
         return;
       }
 
-      if (submitting.current) return;
-
-      setStatus("saving");
-      setMessage("Finishing setup with Meta…");
-
-      if (pending.current.wabaId) {
-        void finishSignup();
-        return;
-      }
-
-      // Give the session-info message a moment to arrive so the exact WABA and
-      // phone number can be sent along. If it never arrives, the server
-      // recovers them from the OAuth token, so the connection still completes.
-      armSignupTimer();
-      graceTimer.current = setTimeout(() => {
-        console.log(
-          "[whatsapp] No session info within the grace period. Submitting the code for server-side discovery.",
-          { hasWabaId: Boolean(pending.current.wabaId) }
-        );
-        void finishSignup();
-      }, 2500);
+      void finishConnection(accessToken);
     }, options);
   }
 
   async function disconnect() {
-    pending.current = {};
-    clearSignupTimer();
+    hints.current = {};
     setStatus("saving");
     setMessage("Disconnecting WhatsApp…");
 
