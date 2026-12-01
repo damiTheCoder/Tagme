@@ -176,7 +176,7 @@ export function createTools(opts: {
 
         const baseQuery = admin()
           .from("products")
-          .select("id, public_id, name, price, in_stock, stock_count, description, details")
+          .select("id, public_id, name, price, in_stock, stock_count, description, details, image_url")
           .eq("business_id", business.id)
           .order("in_stock", { ascending: false })
           .limit(10);
@@ -204,6 +204,7 @@ export function createTools(opts: {
           stock_count: p.stock_count,
           description: p.description,
           details: p.details,
+          image_url: p.image_url,
         }));
 
         console.log("[search_products]", {

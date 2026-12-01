@@ -6,6 +6,7 @@ import { buildSystemPrompt } from "@/lib/chat/prompt";
 import {
   sanitizeWhatsAppCarousel,
   sanitizeWhatsAppInteractive,
+  type WhatsAppCarouselCard,
   type WhatsAppReplyPayload,
 } from "@/lib/chat/interactive";
 import {
@@ -167,7 +168,25 @@ export async function runBusinessAgent(opts: {
     // A successful order is a commitment: use the deterministic tool message so
     // the model can never rephrase it into GUI/button language ("tap Pay Now").
     const orderMessage = orderConfirmationFromToolResults(result.steps);
-    const reply = whatsAppReplyFromToolResults(result.steps);
+    const toolReply = whatsAppReplyFromToolResults(result.steps);
+    const searchCarousel = carouselFromSearchResults(
+      result.steps,
+      business.name,
+      business.currency
+    );
+
+    // Product browsing must never fall back to a text list. If search returned
+    // 2+ products and the model did not already send a carousel, force one.
+    // Quantity/confirmation buttons are preserved.
+    const keepToolButtons =
+      toolReply?.type === "interactive" &&
+      /\b(how many|quantity|pay now|cancel|confirm|send this order|place the order)\b/i.test(
+        toolReply.body
+      );
+    const reply =
+      toolReply?.type === "carousel" || keepToolButtons
+        ? toolReply
+        : searchCarousel ?? toolReply;
 
     // Precedence: a completed order beats stale buttons. Otherwise, the
     // interactive/carousel tool result beats any prose the model wrote.
@@ -195,6 +214,72 @@ export async function runBusinessAgent(opts: {
     });
     return { text: SAFE_AGENT_FALLBACK, toolCalls: [], degraded: true };
   }
+}
+
+/**
+ * Builds a carousel deterministically from the last `search_products` results
+ * when the model returns 2+ products. This guarantees product browsing is
+ * visual even if the model decides to write a text list instead.
+ */
+function carouselFromSearchResults(
+  steps: ReadonlyArray<{ toolResults: ToolResultLike[] }>,
+  businessName: string,
+  currency: string
+): WhatsAppReplyPayload | null {
+  const results = steps.flatMap((step) => step.toolResults);
+  const byRef = new Map<string, WhatsAppCarouselCard>();
+
+  for (const { toolName, output } of results) {
+    if (toolName !== "search_products" || !Array.isArray(output)) continue;
+    for (const raw of output) {
+      if (!raw || typeof raw !== "object") continue;
+      const product = raw as {
+        id?: unknown;
+        public_id?: unknown;
+        name?: unknown;
+        price?: unknown;
+        image_url?: unknown;
+      };
+      const ref =
+        typeof product.public_id === "string" && product.public_id.trim()
+          ? product.public_id.trim()
+          : typeof product.id === "string" && product.id.trim()
+            ? product.id.trim()
+            : "";
+      const name =
+        typeof product.name === "string" ? product.name.trim() : "";
+      const imageUrl =
+        typeof product.image_url === "string"
+          ? product.image_url.trim()
+          : "";
+      if (!ref || !name || !imageUrl) continue;
+
+      byRef.set(ref, {
+        id: ref,
+        name,
+        price:
+          typeof product.price === "number" || typeof product.price === "string"
+            ? product.price
+            : "",
+        currency,
+        image_url: imageUrl,
+        button_id: `select_product_${ref}`,
+        button_title: "Select",
+      });
+    }
+  }
+
+  const cards = [...byRef.values()].slice(0, 10);
+  if (cards.length < 2) return null;
+
+  return {
+    type: "carousel" as const,
+    body: `Here's what ${businessName} has — tap a card to choose.`,
+    cards,
+    reply: `Here's what we have: ${cards
+      .map((card) => card.name)
+      .join(", ")}. Tap a product to choose.`,
+  };
 }
 
 /**
