@@ -105,11 +105,16 @@ export function WhatsAppConnect({
   const pending = useRef<PendingSignup>({});
   const submitting = useRef(false);
   const signupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const graceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearSignupTimer = useCallback(() => {
     if (signupTimer.current) {
       clearTimeout(signupTimer.current);
       signupTimer.current = null;
+    }
+    if (graceTimer.current) {
+      clearTimeout(graceTimer.current);
+      graceTimer.current = null;
     }
   }, []);
 
@@ -135,11 +140,11 @@ export function WhatsAppConnect({
     const { code, wabaId: pendingWabaId, phoneNumberId: pendingPhoneId } =
       pending.current;
 
-    // The code arrives from FB.login, while the WABA and phone IDs arrive from
-    // the WA_EMBEDDED_SIGNUP message event. Whichever lands last triggers this.
-    // The phone ID is optional here: the server can resolve it from the WABA
-    // when Meta omits it from the session info.
-    if (!code || !pendingWabaId || submitting.current) return;
+    // The code arrives from FB.login. The WABA and phone IDs arrive from the
+    // WA_EMBEDDED_SIGNUP message event, but some Meta app configurations never
+    // post them. The server recovers both from the token, so the code alone is
+    // enough to finish.
+    if (!code || submitting.current) return;
 
     submitting.current = true;
     clearSignupTimer();
@@ -169,8 +174,8 @@ export function WhatsAppConnect({
       }
 
       setConnected(true);
-      setPhoneNumberId(data.phone_number_id ?? pendingPhoneId ?? null);
-      setWabaId(data.waba_id ?? pendingWabaId);
+      setPhoneNumberId(data.phone_number_id || pendingPhoneId || null);
+      setWabaId(data.waba_id || pendingWabaId || null);
       setConnectedAt(new Date().toISOString());
       setStatus("success");
       setMessage("WhatsApp is connected. Customers can message your shop now.");
@@ -191,6 +196,18 @@ export function WhatsAppConnect({
 
   // Load the Facebook JS SDK once, then initialise it for Embedded Signup.
   useEffect(() => {
+    console.log("[whatsapp] Embedded Signup configuration", {
+      appId: metaAppId ? "present" : "missing",
+      configId: metaConfigId ? "present" : "missing",
+      graphVersion,
+    });
+
+    if (!metaConfigId) {
+      console.warn(
+        "[whatsapp] NEXT_PUBLIC_META_CONFIG_ID is not set. Embedded Signup will run without a Login for Business configuration, which can skip WA_EMBEDDED_SIGNUP session info."
+      );
+    }
+
     if (!metaAppId) return;
 
     const init = () => {
@@ -217,7 +234,7 @@ export function WhatsAppConnect({
     script.defer = true;
     script.crossOrigin = "anonymous";
     document.body.appendChild(script);
-  }, [metaAppId, graphVersion]);
+  }, [metaAppId, metaConfigId, graphVersion]);
 
   // Meta posts the selected WABA and phone number to the window during
   // Embedded Signup. Capture them and combine with the OAuth code.
@@ -342,14 +359,13 @@ export function WhatsAppConnect({
         if (newPhoneId) pending.current.phoneNumberId = newPhoneId;
         if (newWabaId) pending.current.wabaId = newWabaId;
 
+        // Older app configurations post FINISH without any account IDs. The
+        // server can still resolve them from the OAuth token, so keep going as
+        // long as we have (or expect) a code.
         if (!newWabaId) {
-          pending.current = {};
-          clearSignupTimer();
-          setStatus("error");
-          setMessage(
-            "Meta completed signup but did not return a WhatsApp Business Account ID. Please try connecting again."
+          console.warn(
+            "[whatsapp] Embedded Signup finished without a WABA ID. Falling back to server-side discovery."
           );
-          return;
         }
 
         if (newPhoneId) setMessage("Number selected. Finishing setup…");
@@ -448,8 +464,23 @@ export function WhatsAppConnect({
 
       setStatus("saving");
       setMessage("Finishing setup with Meta…");
+
+      if (pending.current.wabaId) {
+        void finishSignup();
+        return;
+      }
+
+      // Give the session-info message a moment to arrive so the exact WABA and
+      // phone number can be sent along. If it never arrives, the server
+      // recovers them from the OAuth token, so the connection still completes.
       armSignupTimer();
-      void finishSignup();
+      graceTimer.current = setTimeout(() => {
+        console.log(
+          "[whatsapp] No session info within the grace period. Submitting the code for server-side discovery.",
+          { hasWabaId: Boolean(pending.current.wabaId) }
+        );
+        void finishSignup();
+      }, 2500);
     }, options);
   }
 

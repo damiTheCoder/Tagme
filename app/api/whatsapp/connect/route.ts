@@ -30,6 +30,135 @@ function metaError(payload: unknown, fallback: string): string {
   return fallback;
 }
 
+async function fetchJson(url: string, init?: RequestInit): Promise<{
+  ok: boolean;
+  status: number;
+  payload: unknown;
+}> {
+  const res = await fetch(url, { cache: "no-store", ...init });
+  const payload = await res.json().catch(() => null);
+  return { ok: res.ok, status: res.status, payload };
+}
+
+function collectIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => text(item))
+    .filter(Boolean);
+}
+
+type WabaLookup =
+  | { wabaId: string; candidates: number }
+  | { error: string; status: number };
+
+/**
+ * Reads the WhatsApp Business Account ID granted to an Embedded Signup token.
+ *
+ * `debug_token` exposes `granular_scopes`, where the
+ * `whatsapp_business_management` permission lists the WABA IDs the merchant
+ * selected during signup. This works even when Meta never posts
+ * `WA_EMBEDDED_SIGNUP` to the browser.
+ */
+async function discoverWabaId(
+  accessToken: string,
+  appId: string,
+  appSecret: string,
+  businessId: string
+): Promise<WabaLookup> {
+  const candidates: string[] = [];
+
+  const debugUrl = new URL(`${GRAPH_API}/debug_token`);
+  debugUrl.searchParams.set("input_token", accessToken);
+  debugUrl.searchParams.set("access_token", `${appId}|${appSecret}`);
+
+  try {
+    const debug = await fetchJson(debugUrl.toString());
+    const data =
+      debug.payload && typeof debug.payload === "object"
+        ? (debug.payload as { data?: unknown }).data
+        : null;
+    const scopes =
+      data && typeof data === "object"
+        ? (data as { granular_scopes?: unknown }).granular_scopes
+        : null;
+
+    if (!debug.ok) {
+      console.error("[whatsapp/connect] debug_token failed", {
+        business_id: businessId,
+        status: debug.status,
+        detail: metaError(debug.payload, "debug_token request failed"),
+      });
+    } else if (Array.isArray(scopes)) {
+      for (const entry of scopes) {
+        if (!entry || typeof entry !== "object") continue;
+        const scope = text((entry as { scope?: unknown }).scope).toLowerCase();
+        if (
+          scope !== "whatsapp_business_management" &&
+          scope !== "whatsapp_business_messaging"
+        ) {
+          continue;
+        }
+        for (const id of collectIds((entry as { target_ids?: unknown }).target_ids)) {
+          if (!candidates.includes(id)) candidates.push(id);
+        }
+      }
+    }
+
+    console.log("[whatsapp/connect] WABA discovery via debug_token", {
+      business_id: businessId,
+      token_status: debug.status,
+      scope_count: Array.isArray(scopes) ? scopes.length : 0,
+      candidate_waba_ids: candidates.length,
+    });
+  } catch (error) {
+    console.error("[whatsapp/connect] debug_token request error", error);
+  }
+
+  if (candidates.length === 1) {
+    return { wabaId: candidates[0], candidates: 1 };
+  }
+
+  // More than one WABA was granted. Keep only the accounts the token can
+  // actually read, which usually narrows it to the one just signed up.
+  if (candidates.length > 1) {
+    const readable: string[] = [];
+    for (const candidate of candidates) {
+      try {
+        const res = await fetchJson(
+          `${GRAPH_API}/${encodeURIComponent(candidate)}/phone_numbers?fields=id`,
+          { headers: { Authorization: `Bearer ${accessToken}` } }
+        );
+        if (res.ok) readable.push(candidate);
+      } catch {
+        // Ignore and fall through: unreadable candidates are not usable.
+      }
+    }
+
+    if (readable.length === 1) {
+      return { wabaId: readable[0], candidates: candidates.length };
+    }
+
+    console.error("[whatsapp/connect] ambiguous WABA discovery", {
+      business_id: businessId,
+      candidates: candidates.length,
+      readable: readable.length,
+    });
+    return {
+      error:
+        candidates.length > 1 && readable.length > 1
+          ? "Meta returned more than one WhatsApp Business Account for this login. Connect again and choose the number you want to use."
+          : "Meta did not grant access to a WhatsApp Business Account. Connect again and make sure the WhatsApp setup finishes in the Meta window.",
+      status: 409,
+    };
+  }
+
+  return {
+    error:
+      "Meta did not return a WhatsApp Business Account for this login. Connect again and finish the WhatsApp setup in the Meta window.",
+    status: 400,
+  };
+}
+
 /**
  * POST /api/whatsapp/connect
  *
@@ -110,22 +239,12 @@ export async function POST(req: Request) {
   }
 
   const code = text(body.code);
-  const wabaId = text(body.waba_id);
+  let wabaId = text(body.waba_id);
   const phoneNumberId = text(body.phone_number_id);
 
   if (!code) {
     return NextResponse.json(
       { ok: false, error: "Missing WhatsApp signup code." },
-      { status: 400 }
-    );
-  }
-  if (!wabaId) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error:
-          "Meta did not return the WhatsApp Business Account ID. Please run the connection again.",
-      },
       { status: 400 }
     );
   }
@@ -182,6 +301,25 @@ export async function POST(req: Request) {
       { ok: false, error: "Meta did not return an access token." },
       { status: 400 }
     );
+  }
+
+  // The Embedded Signup session-info message normally carries the WABA ID, but
+  // some app configurations never deliver it. Recover it from the token itself
+  // so the connection does not depend on that browser message.
+  if (!wabaId) {
+    const discovered = await discoverWabaId(accessToken, appId, appSecret, business.id);
+    if ("error" in discovered) {
+      return NextResponse.json(
+        { ok: false, error: discovered.error },
+        { status: discovered.status }
+      );
+    }
+    wabaId = discovered.wabaId;
+    console.log("[whatsapp/connect] resolved WABA from token", {
+      business_id: business.id,
+      waba_id: wabaId,
+      candidates: discovered.candidates,
+    });
   }
 
   // Session info normally includes phone_number_id. When Meta omits it, look
