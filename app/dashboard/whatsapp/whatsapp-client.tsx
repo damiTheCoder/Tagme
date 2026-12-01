@@ -222,31 +222,35 @@ export function WhatsAppConnect({
   // Meta posts the selected WABA and phone number to the window during
   // Embedded Signup. Capture them and combine with the OAuth code.
   useEffect(() => {
-    function onMessage(event: MessageEvent) {
-      // Keep this log while debugging Embedded Signup. It shows exactly what
-      // Meta posts back, including whether it is a JSON object or a string.
-      console.log("Embedded Signup Event:", event.data);
-      console.log("Embedded Signup Event Origin:", event.origin);
+    console.log("Embedded Signup listener ready");
 
+    function onMessage(event: MessageEvent) {
       let host = "";
       try {
         host = new URL(event.origin).hostname.toLowerCase();
       } catch {
         host = "";
       }
+
+      // Accept facebook.com and any Facebook subdomain, including
+      // www.facebook.com, web.facebook.com, and business.facebook.com. Some
+      // SDK builds relay the event through the parent page, so also allow our
+      // own origin; the server still verifies the code with Meta.
       const fromFacebook =
         host === "facebook.com" || host.endsWith(".facebook.com");
-      if (!fromFacebook) {
-        console.log("Ignoring message from untrusted origin:", event.origin);
-        return;
-      }
+      const fromSamePage = event.origin === window.location.origin;
+      const trustedOrigin = fromFacebook || fromSamePage;
 
+      // Parse first. Other SDK/page messages are common and must not be
+      // mistaken for a failed Embedded Signup event.
       let root = asRecord(parseJson(event.data));
       if (!root) {
-        console.log(
-          "Embedded Signup event is not a JSON object:",
-          event.data
-        );
+        if (fromFacebook) {
+          console.debug(
+            "[whatsapp] Ignoring non-JSON Facebook message:",
+            event.data
+          );
+        }
         return;
       }
 
@@ -265,11 +269,32 @@ export function WhatsAppConnect({
       }
 
       if (type !== EMBEDDED_SIGNUP_TYPE) {
-        console.log(
-          "Ignoring non Embedded Signup message:",
-          type || "(no type)"
+        // Same-page messages from Next.js, browser extensions, and the
+        // Facebook SDK itself are normal. Keep them out of the main log.
+        console.debug("[whatsapp] Ignoring non-signup message:", {
+          origin: event.origin,
+          type: type || "(none)",
+        });
+        return;
+      }
+
+      // This is the event we actually care about. Log the exact payload so a
+      // failure can be diagnosed from the browser console.
+      console.log("Embedded Signup Event:", event.data);
+      console.log("Embedded Signup Event Origin:", event.origin);
+
+      if (!trustedOrigin) {
+        console.warn(
+          "Rejected Embedded Signup event from untrusted origin:",
+          event.origin
         );
         return;
+      }
+
+      if (fromSamePage) {
+        console.warn(
+          "[whatsapp] Embedded Signup event was relayed from the page origin. Expected a facebook.com origin."
+        );
       }
 
       let details = asRecord(parseJson(root.data)) ?? {};
