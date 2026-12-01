@@ -2,12 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
 import { useChat, type UIMessage } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, Plus } from "lucide-react";
 import { Pacifico } from "next/font/google";
 import type { Business } from "@/lib/auth";
 import { playReceiveSound, playSendSound } from "@/lib/sound/chat-sounds";
@@ -44,7 +43,7 @@ function toolParts(message: UIMessage): ToolPart[] {
 
 function TypingDots() {
   return (
-    <div className="flex items-center gap-1 self-start rounded-2xl bg-gray-100 dark:bg-zinc-800 px-3 py-2.5" aria-label="Assistant is typing">
+    <div className="flex items-center gap-1 self-start rounded-2xl border border-gray-200 bg-white px-3 py-2.5 dark:border-zinc-700 dark:bg-zinc-800" aria-label="Assistant is typing">
       {[0, 1, 2].map((i) => (
         <span
           key={i}
@@ -214,7 +213,7 @@ export function AssistantBar({
           ) : (
             <>
               {messageText(m).trim() && (
-                <div className="animate-in slide-in-from-bottom-2 self-start rounded-2xl bg-gray-100 dark:bg-zinc-800 px-3.5 py-2 text-sm text-[#1a1a1a] dark:text-zinc-100 duration-300">
+                <div className="animate-in slide-in-from-bottom-2 self-start rounded-2xl border border-gray-200/80 bg-white px-3.5 py-2 text-sm text-[#1a1a1a] duration-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100">
                   <div className="prose prose-sm max-w-none [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1">
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>
                       {messageText(m)}
@@ -246,14 +245,11 @@ export function AssistantBar({
   );
 
   const renderInputBar = (placeholder: string) => (
-    <div className="rounded-2xl bg-gray-100 dark:bg-zinc-800 px-2 py-1 shadow-[0_2px_12px_rgba(0,0,0,0.04)] transition-all duration-300">
+    <div className="rounded-2xl border border-gray-200 bg-white px-2 py-1 shadow-[0_2px_12px_rgba(0,0,0,0.04)] transition-all duration-300 dark:border-zinc-700 dark:bg-zinc-800">
       <form onSubmit={onSubmit} className="flex min-h-[44px] items-center gap-2">
-        <Image
-          src="/AI.jpeg"
-          alt="Tagly assistant"
-          width={44}
-          height={44}
-          className="ml-3 h-[22px] w-[22px] shrink-0 rounded-lg object-contain"
+        <Plus
+          size={20}
+          className="ml-3 h-5 w-5 shrink-0 text-gray-500 dark:text-zinc-400"
           aria-hidden
         />
         <input
@@ -282,7 +278,7 @@ export function AssistantBar({
 
   if (fullPage) {
     return (
-      <div className="flex flex-1 flex-col h-[calc(100dvh-10rem)] max-w-3xl mx-auto w-full">
+      <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
         {!expanded ? (
           <div className="my-auto flex flex-col items-center gap-6 py-8 text-center transition-all duration-300">
             <h1 className={`${pacifico.className} font-normal [font-synthesis-weight:none] text-3xl tracking-tight text-[#0c4a6e] dark:text-[#a8fe65]`}>
@@ -293,30 +289,7 @@ export function AssistantBar({
             </div>
           </div>
         ) : (
-          <div className="flex flex-1 flex-col min-h-0">
-            <div className="mb-3 flex items-center justify-between border-b border-gray-100 dark:border-zinc-800 pb-3">
-              <div className="flex items-center gap-2.5">
-                <Image
-                  src="/AI.jpeg"
-                  alt="Tagly assistant"
-                  width={24}
-                  height={24}
-                  className="h-6 w-6 rounded-lg object-contain"
-                />
-                <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  Assistant
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={onClear}
-                className="text-xs text-gray-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:underline"
-                aria-label="Clear assistant conversation"
-              >
-                Clear chat
-              </button>
-            </div>
-
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <div
               ref={scrollRef}
               className="flex-1 min-h-0 overflow-y-auto pb-4 no-scrollbar-desktop"
@@ -324,7 +297,7 @@ export function AssistantBar({
               {renderMessages()}
             </div>
 
-            <div className="mt-auto pt-2">
+            <div className="mt-auto shrink-0 pt-2">
               {renderInputBar("Follow up…")}
             </div>
           </div>
