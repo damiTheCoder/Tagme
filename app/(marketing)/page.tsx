@@ -74,6 +74,19 @@ export default function LandingPage() {
           </span>{" "}
           bio. Customers chat in English or Pidgin.
         </p>
+
+        {/* Legal links — required for app review and useful for visitors */}
+        <nav className="mt-8 flex items-center gap-4 text-xs text-white/75">
+          <a href="/privacy" className="transition-colors hover:text-white">
+            Privacy Policy
+          </a>
+          <span aria-hidden className="text-white/40">
+            ·
+          </span>
+          <a href="/terms" className="transition-colors hover:text-white">
+            Terms of Service
+          </a>
+        </nav>
       </main>
     </CapabilityProvider>
   );

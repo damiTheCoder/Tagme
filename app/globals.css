@@ -247,3 +247,41 @@
 .recharts-surface:focus {
   outline: none !important;
 }
+
+/*
+ * Legal pages (/privacy, /terms). Tailwind's typography plugin is not
+ * installed, so these rules provide the same readable "prose" treatment for
+ * long-form policy documents.
+ */
+@layer components {
+  .legal-prose {
+    @apply text-base leading-7 text-zinc-600;
+  }
+  .legal-prose h2 {
+    @apply mb-3 mt-10 text-xl font-semibold tracking-tight text-zinc-900;
+  }
+  .legal-prose h3 {
+    @apply mb-2 mt-6 text-base font-semibold text-zinc-900;
+  }
+  .legal-prose p {
+    @apply mt-3;
+  }
+  .legal-prose ul {
+    @apply mt-3 list-disc space-y-1.5 pl-5 marker:text-zinc-300;
+  }
+  .legal-prose ol {
+    @apply mt-3 list-decimal space-y-1.5 pl-5 marker:text-zinc-400;
+  }
+  .legal-prose strong {
+    @apply font-semibold text-zinc-900;
+  }
+  .legal-prose a {
+    @apply font-medium text-[#0866FF] underline-offset-2 hover:underline;
+  }
+  .legal-prose code {
+    @apply rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[0.9em] text-zinc-800;
+  }
+  .legal-prose hr {
+    @apply my-10 border-zinc-100;
+  }
+}
