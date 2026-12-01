@@ -431,6 +431,17 @@ export function WhatsAppConnect({
     };
     if (metaConfigId) options.config_id = metaConfigId;
 
+    // No redirect_uri is passed on purpose. Embedded Signup returns the code
+    // through the SDK callback, and any redirect_uri sent here has to match the
+    // app's OAuth settings byte-for-byte or Meta fails the token exchange with
+    // OAuthException error_subcode 36008.
+    console.log("[whatsapp] FB.login options", {
+      response_type: options.response_type,
+      override_default_response_type: options.override_default_response_type,
+      config_id: metaConfigId || null,
+      sends_redirect_uri: false,
+    });
+
     window.FB.login((response) => {
       const callbackCode = response.authResponse?.code;
       console.log("Embedded Signup Login Response:", {

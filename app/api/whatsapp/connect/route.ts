@@ -12,10 +12,27 @@ type ConnectBody = {
   business_id?: unknown;
   phoneNumberId?: unknown;
   accessToken?: unknown;
+  // Accepted for backwards compatibility only, never forwarded to Meta.
+  redirect_uri?: unknown;
+  redirectUri?: unknown;
 };
 
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+function metaErrorCodes(payload: unknown): { code: string; subcode: string } {
+  const maybeError =
+    payload && typeof payload === "object"
+      ? (payload as { error?: unknown }).error
+      : null;
+  if (!maybeError || typeof maybeError !== "object") {
+    return { code: "", subcode: "" };
+  }
+  return {
+    code: text((maybeError as { code?: unknown }).code),
+    subcode: text((maybeError as { error_subcode?: unknown }).error_subcode),
+  };
 }
 
 function metaError(payload: unknown, fallback: string): string {
@@ -242,6 +259,12 @@ export async function POST(req: Request) {
   let wabaId = text(body.waba_id);
   const phoneNumberId = text(body.phone_number_id);
 
+  if (text(body.redirect_uri) || text(body.redirectUri)) {
+    console.warn(
+      "[whatsapp/connect] Ignoring redirect_uri from the client. The Embedded Signup code exchange must not include it (Meta error_subcode 36008)."
+    );
+  }
+
   if (!code) {
     return NextResponse.json(
       { ok: false, error: "Missing WhatsApp signup code." },
@@ -263,10 +286,16 @@ export async function POST(req: Request) {
   }
 
   // Step 1: exchange the short-lived Embedded Signup code for an access token.
+  //
+  // IMPORTANT: `redirect_uri` must NOT be sent. Embedded Signup issues the code
+  // through the JS SDK, and passing a redirect_uri that does not byte-match the
+  // app's OAuth settings makes Meta return OAuthException (error_subcode 36008).
+  // Only client_id, client_secret and code belong in this request.
   const tokenUrl = new URL(`${GRAPH_API}/oauth/access_token`);
   tokenUrl.searchParams.set("client_id", appId);
   tokenUrl.searchParams.set("client_secret", appSecret);
   tokenUrl.searchParams.set("code", code);
+  tokenUrl.searchParams.delete("redirect_uri");
 
   let tokenPayload: unknown = null;
   try {
@@ -274,11 +303,20 @@ export async function POST(req: Request) {
     tokenPayload = await tokenRes.json().catch(() => null);
     if (!tokenRes.ok) {
       const detail = metaError(tokenPayload, "Token exchange failed.");
+      const codes = metaErrorCodes(tokenPayload);
       console.error("[whatsapp/connect] token exchange failed", {
         business_id: business.id,
         status: tokenRes.status,
         detail,
+        error_code: codes.code || null,
+        error_subcode: codes.subcode || null,
+        sent_redirect_uri: false,
       });
+      if (codes.subcode === "36008") {
+        console.warn(
+          "[whatsapp/connect] Meta returned error_subcode 36008. The request already omits redirect_uri; the remaining causes are the Embedded Signup configuration type (use User access token) or a mismatched app domain."
+        );
+      }
       return NextResponse.json(
         { ok: false, error: detail },
         { status: 400 }
