@@ -67,6 +67,7 @@ const TITLES: { prefix: string; title: string }[] = [
   { prefix: "/dashboard/orders/", title: "Order detail" },
   { prefix: "/dashboard/orders", title: "Orders" },
   { prefix: "/dashboard/inventory", title: "Inventory" },
+  { prefix: "/dashboard/whatsapp", title: "WhatsApp" },
   { prefix: "/dashboard/revenue", title: "Revenue" },
   { prefix: "/dashboard/expenses", title: "Expenses" },
   { prefix: "/dashboard/analytics", title: "Analytics" },
