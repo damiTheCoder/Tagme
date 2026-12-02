@@ -106,6 +106,19 @@ function ThemeToggle() {
   );
 }
 
+async function signOut() {
+  try {
+    await fetch("/auth/signout", {
+      method: "POST",
+      credentials: "same-origin",
+      redirect: "follow",
+    });
+  } finally {
+    // Full navigation: drops any cached client state and lands on /login.
+    window.location.assign("/login");
+  }
+}
+
 export function DashboardShell({
   children,
   businessName,
@@ -197,12 +210,14 @@ export function DashboardShell({
                 <ExternalLink size={16} /> View public link
               </a>
             </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <form action="/auth/signout" method="POST" className="w-full">
-                <button type="submit" className="flex w-full items-center gap-2">
-                  <LogOut size={16} /> Sign out
-                </button>
-              </form>
+            <DropdownMenuItem
+              className="flex items-center gap-2"
+              onSelect={(event) => {
+                event.preventDefault();
+                void signOut();
+              }}
+            >
+              <LogOut size={16} /> Sign out
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
