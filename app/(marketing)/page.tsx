@@ -15,11 +15,11 @@ const LOGIN = "/login";
 const SUPPORT = "mailto:support@usetagly.link";
 
 const reelCards = [
-  { src: "/landing/hero-coffee.jpg", handle: "@davidselectronics", stat: "18 orders", rot: -8, y: 8 },
-  { src: "/landing/hero-beauty.jpg", handle: "@amakafashion", stat: "41 orders", rot: -4, y: 3 },
-  { src: "/landing/hero-fitness.jpg", handle: "@zuriabeauty", stat: "62 orders", rot: 0, y: -3 },
-  { src: "/landing/hero-founder.jpg", handle: "@kikifashion", stat: "31 orders", rot: 4, y: 3 },
-  { src: "/landing/hero-creator.jpg", handle: "@tundrafits", stat: "86 orders", rot: 8, y: 8 },
+  { src: "/landing/coffee.jpg", handle: "@lagosbakes", stat: "24 orders", rot: -8, y: 8 },
+  { src: "/landing/fashion2.jpg", handle: "@amakafashion", stat: "41 orders", rot: -4, y: 3 },
+  { src: "/landing/fashion.jpg", handle: "@kikifashion", stat: "62 orders", rot: 0, y: -3 },
+  { src: "/landing/sneakers.jpg", handle: "@tundrafits", stat: "86 orders", rot: 4, y: 3 },
+  { src: "/landing/beauty.jpg", handle: "@zuriabeauty", stat: "31 orders", rot: 8, y: 8 },
 ];
 
 const sellerLogos = [
@@ -62,29 +62,29 @@ const stats = [
 
 const results = [
   {
-    src: "/landing/hero-coffee.jpg",
-    handle: "@davidselectronics",
+    src: "/landing/fashion2.jpg",
+    handle: "@amakafashion",
     caption: "Do you have this in a medium? Yes, tap to order.",
     chip: "41 orders",
-    platform: "WhatsApp · David’s Electronics",
+    platform: "WhatsApp · Amaka Fashion",
     metric: "₦82K",
     metricLabel: "in orders this week",
   },
   {
-    src: "/landing/hero-beauty.jpg",
-    handle: "@amakafashion",
+    src: "/landing/phone.jpg",
+    handle: "@davidselectronics",
     caption: "Which charger works with my phone? Here are 3 options.",
     chip: "212 chats",
-    platform: "WhatsApp · Amaka Fashion",
+    platform: "WhatsApp · David’s Electronics",
     metric: "3 min",
     metricLabel: "average reply time",
   },
   {
-    src: "/landing/hero-founder.jpg",
-    handle: "@kikifashion",
+    src: "/landing/beauty.jpg",
+    handle: "@zuriabeauty",
     caption: "Restock alert: the lip gloss is back.",
     chip: "96 orders",
-    platform: "Instagram · Kiki Fashion",
+    platform: "Instagram · Shop Zuri",
     metric: "₦180K",
     metricLabel: "revenue from DMs",
   },
@@ -203,6 +203,51 @@ function Check({ className = "" }: { className?: string }) {
       <svg viewBox="0 0 12 12" className="h-2.5 w-2.5 fill-none stroke-[#2F80ED] stroke-[2]">
         <path d="M2.5 6.2 5 8.6 9.5 3.6" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
+    </span>
+  );
+}
+
+function StatTop({ index }: { index: number }) {
+  if (index === 0) {
+    return (
+      <span className="mb-5 inline-flex items-center gap-1.5 rounded-full bg-[#D3E7F2] px-2.5 py-2 text-[#111111]">
+        <TikTokIcon className="h-3.5 w-3.5" />
+        <InstagramIcon className="h-3.5 w-3.5" />
+        <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current" aria-hidden>
+          <path d="M8 5v14l11-7z" />
+        </svg>
+        <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current" aria-hidden>
+          <path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9h4v12H3zM10 9h3.8v1.7h.05c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.78 2.65 4.78 6.1V21h-4v-5.4c0-1.29-.02-2.95-1.8-2.95-1.8 0-2.08 1.4-2.08 2.85V21h-4z" />
+        </svg>
+      </span>
+    );
+  }
+  if (index === 1) {
+    return (
+      <span className="mb-5 inline-flex items-center rounded-full bg-[#111111] py-1.5 pl-1.5 pr-3.5 text-[11px] font-semibold text-white">
+        <span className="flex -space-x-2">
+          {["fashion2", "beauty", "sneakers", "fashion"].map((name) => (
+            <span key={name} className="relative h-7 w-7 overflow-hidden rounded-full ring-2 ring-[#111111]">
+              <Image src={`/landing/${name}.jpg`} alt="" width={56} height={56} className="h-full w-full object-cover" />
+            </span>
+          ))}
+        </span>
+        <span className="ml-2">+500</span>
+      </span>
+    );
+  }
+  if (index === 2) {
+    return (
+      <span className="mb-5 inline-flex items-center gap-1.5 rounded-full bg-[#111111] px-3.5 py-2 text-[11px] font-semibold text-white">
+        <span className="text-[8px]">▲</span>
+        Kantar/Meta study
+      </span>
+    );
+  }
+  return (
+    <span className="mb-5 inline-flex items-center gap-1.5 rounded-full bg-[#D3E7F2] px-3.5 py-2 text-[11px] font-semibold text-[#111111]">
+      <span className="h-1.5 w-1.5 rounded-full bg-[#25D366]" />
+      Day 1 · live
     </span>
   );
 }
@@ -358,12 +403,13 @@ export default function LandingPage() {
           </div>
 
           <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {stats.map((stat) => (
+            {stats.map((stat, index) => (
               <div
                 key={stat.value}
                 className="rounded-[28px] bg-[#F7F7F7] p-6"
                 style={{ backgroundColor: `${stat.tone}55` }}
               >
+                <StatTop index={index} />
                 <p className="text-[44px] font-semibold leading-none tracking-[-0.03em]">{stat.value}</p>
                 <p className="mt-4 text-[15px] font-semibold">{stat.label}</p>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-[#6F6F6F]">{stat.sub}</p>
@@ -475,7 +521,7 @@ export default function LandingPage() {
               <div className="rounded-2xl bg-white p-4">
                 <div className="flex items-center gap-3 rounded-xl bg-[#F7F7F7] p-2.5">
                   <div className="h-12 w-12 overflow-hidden rounded-lg">
-                    <Image src="/landing/hero-creator.jpg" alt="" width={96} height={96} className="h-full w-full object-cover" />
+                    <Image src="/landing/sneakers.jpg" alt="" width={96} height={96} className="h-full w-full object-cover" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[12px] font-semibold">Classic Sneakers</p>
