@@ -168,7 +168,7 @@ function Container({ children, className = "" }: { children: React.ReactNode; cl
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-2 rounded-full border border-black/[0.07] bg-white px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6F6F6F]">
+    <span className="inline-flex items-center gap-2 rounded-full bg-[#F1F1F1] px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6F6F6F]">
       <span className="h-1.5 w-1.5 rounded-full bg-[#2F80ED]" />
       {children}
     </span>
@@ -190,7 +190,7 @@ function GhostButton({ href, children, className = "" }: { href: string; childre
   return (
     <Link
       href={href}
-      className={`inline-flex h-12 items-center justify-center rounded-full border border-black/10 bg-white px-7 text-sm font-semibold text-[#111111] transition-colors hover:border-black/25 ${className}`}
+      className={`inline-flex h-12 items-center justify-center rounded-full bg-[#F1F1F1] px-7 text-sm font-semibold text-[#111111] transition-colors hover:bg-[#E7E7E7] ${className}`}
     >
       {children}
     </Link>
@@ -211,13 +211,13 @@ export default function LandingPage() {
   return (
     <main className="min-h-screen bg-white font-sans text-[#111111] antialiased">
       {/* ---------------- Nav ---------------- */}
-      <header className="sticky top-0 z-40 border-b border-black/[0.05] bg-white/85 backdrop-blur-md">
+      <header className="sticky top-0 z-40 bg-white/85 backdrop-blur-md">
         <Container className="flex h-16 items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-2" aria-label="Tagly home">
             <Image src="/tagly.png" alt="Tagly" width={520} height={241} priority className="h-auto w-[78px]" />
           </Link>
 
-          <nav className="hidden items-center gap-1 rounded-full border border-black/[0.06] bg-[#F7F7F7] px-1.5 py-1.5 md:flex">
+          <nav className="hidden items-center gap-1 rounded-full bg-[#F5F5F5] px-1.5 py-1.5 md:flex">
             {[
               { href: "#how-it-works", label: "How it works" },
               { href: "#features", label: "Features" },
@@ -249,7 +249,7 @@ export default function LandingPage() {
       </header>
 
       {/* ---------------- Hero ---------------- */}
-      <section className="relative overflow-hidden pb-4 pt-12 sm:pt-16">
+      <section className="relative overflow-hidden pb-16 pt-12 sm:pt-16">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[560px] opacity-80"
@@ -259,7 +259,7 @@ export default function LandingPage() {
           }}
         />
         <Container className="flex flex-col items-center text-center">
-          <span className="inline-flex items-center gap-2 rounded-full border border-black/[0.07] bg-white px-4 py-2 text-xs font-medium text-[#6F6F6F] shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+          <span className="inline-flex items-center gap-2 rounded-full bg-[#F1F1F1] px-4 py-2 text-xs font-medium text-[#6F6F6F] shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
             <InstagramIcon className="h-3.5 w-3.5" />
             <TikTokIcon className="h-3.5 w-3.5" />
             <WhatsAppIcon className="h-3.5 w-3.5" />
@@ -287,11 +287,11 @@ export default function LandingPage() {
         </Container>
 
         {/* Reel fan */}
-        <Container className="relative mt-12 hidden h-[360px] max-w-[1080px] justify-center lg:flex">
+        <Container className="relative mt-10 hidden max-w-[1080px] items-center justify-center py-6 lg:flex">
           {reelCards.map((card, i) => (
             <figure
               key={card.handle}
-              className="relative w-[190px] shrink-0 overflow-hidden rounded-2xl bg-black shadow-[0_18px_40px_-18px_rgba(17,17,17,0.45)] transition-transform duration-500 hover:-translate-y-2"
+              className="relative h-[320px] w-[190px] shrink-0 overflow-hidden rounded-2xl bg-black shadow-[0_18px_40px_-18px_rgba(17,17,17,0.45)] transition-transform duration-500 hover:-translate-y-2"
               style={{
                 transform: `rotate(${card.rot}deg) translateY(${card.y}px)`,
                 marginLeft: i === 0 ? 0 : "-26px",
@@ -299,7 +299,7 @@ export default function LandingPage() {
               }}
             >
               <Image src={card.src} alt="" width={450} height={800} className="h-[320px] w-full object-cover" />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 pb-3 pt-10">
+              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-3 pb-3 pt-14">
                 <p className="text-[11px] font-semibold text-white">{card.handle}</p>
                 <p className="text-[10px] text-white/70">{card.stat}</p>
               </div>
@@ -308,9 +308,9 @@ export default function LandingPage() {
         </Container>
 
         {/* Mobile reel row */}
-        <div className="mt-10 flex gap-3 overflow-x-auto px-5 pb-4 lg:hidden">
+        <div className="mt-10 flex items-start gap-3 overflow-x-auto px-5 pb-6 lg:hidden">
           {reelCards.slice(0, 4).map((card) => (
-            <figure key={card.handle} className="relative w-[150px] shrink-0 overflow-hidden rounded-xl bg-black">
+            <figure key={card.handle} className="relative h-[250px] w-[150px] shrink-0 overflow-hidden rounded-xl bg-black">
               <Image src={card.src} alt="" width={450} height={800} className="h-[250px] w-full object-cover" />
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-2.5 pb-2.5 pt-8">
                 <p className="text-[10px] font-semibold text-white">{card.handle}</p>
@@ -322,7 +322,7 @@ export default function LandingPage() {
       </section>
 
       {/* ---------------- Logo ticker ---------------- */}
-      <section className="border-y border-black/[0.06] bg-white py-10">
+      <section className="bg-[#F7F7F7] py-10">
         <Container>
           <p className="text-center text-[11px] font-semibold uppercase tracking-[0.16em] text-[#9A9A9A]">
             Built for sellers on Instagram, TikTok, and WhatsApp
@@ -357,7 +357,7 @@ export default function LandingPage() {
             {stats.map((stat) => (
               <div
                 key={stat.value}
-                className="rounded-[28px] border border-black/[0.06] p-6"
+                className="rounded-[28px] bg-[#F7F7F7] p-6"
                 style={{ backgroundColor: `${stat.tone}55` }}
               >
                 <p className="text-[44px] font-semibold leading-none tracking-[-0.03em]">{stat.value}</p>
@@ -402,7 +402,7 @@ export default function LandingPage() {
                   </div>
                 </div>
 
-                <span className="mt-5 rounded-full border border-black/[0.08] bg-white px-3 py-1 text-[11px] font-medium text-[#6F6F6F]">
+                <span className="mt-5 rounded-full bg-[#F1F1F1] px-3 py-1 text-[11px] font-medium text-[#6F6F6F]">
                   {item.platform}
                 </span>
                 <p className="mt-4 text-[40px] font-semibold leading-none tracking-[-0.03em]">{item.metric}</p>
@@ -428,8 +428,8 @@ export default function LandingPage() {
 
           <div className="mt-12 grid gap-5 lg:grid-cols-2">
             {/* Engage */}
-            <article className="flex flex-col overflow-hidden rounded-[28px] border border-black/[0.06] bg-[#FDF8F3] p-7 sm:p-9">
-              <div className="rounded-2xl border border-black/[0.05] bg-white p-4 shadow-sm">
+            <article className="flex flex-col overflow-hidden rounded-[28px] bg-[#FDF8F3] p-7 sm:p-9">
+              <div className="rounded-2xl bg-white p-4">
                 <div className="mb-3 flex items-center justify-between text-[11px] text-[#9A9A9A]">
                   <span className="font-medium text-[#111111]">Live conversation</span>
                   <span>now</span>
@@ -467,8 +467,8 @@ export default function LandingPage() {
             </article>
 
             {/* Take orders */}
-            <article className="flex flex-col overflow-hidden rounded-[28px] border border-black/[0.06] bg-[#F2F9F5] p-7 sm:p-9">
-              <div className="rounded-2xl border border-black/[0.05] bg-white p-4 shadow-sm">
+            <article className="flex flex-col overflow-hidden rounded-[28px] bg-[#F2F9F5] p-7 sm:p-9">
+              <div className="rounded-2xl bg-white p-4">
                 <div className="flex items-center gap-3 rounded-xl bg-[#F7F7F7] p-2.5">
                   <div className="h-12 w-12 overflow-hidden rounded-lg">
                     <Image src="/landing/hero-creator.jpg" alt="" width={96} height={96} className="h-full w-full object-cover" />
@@ -488,7 +488,7 @@ export default function LandingPage() {
                     <span>Delivery</span>
                     <span className="text-[#111111]">₦2,000</span>
                   </div>
-                  <div className="flex items-center justify-between border-t border-black/[0.06] pt-2 text-[12px] font-semibold">
+                  <div className="flex items-center justify-between pt-2 text-[12px] font-semibold">
                     <span>Total</span>
                     <span>₦27,000</span>
                   </div>
@@ -512,8 +512,8 @@ export default function LandingPage() {
             </article>
 
             {/* Credit */}
-            <article className="rounded-[28px] border border-black/[0.06] bg-[#F7F6FC] p-7 sm:p-8">
-              <div className="rounded-2xl border border-black/[0.05] bg-white p-4">
+            <article className="rounded-[28px] bg-[#F7F6FC] p-7 sm:p-8">
+              <div className="rounded-2xl bg-white p-4">
                 <div className="flex items-center justify-between text-[11px] text-[#6F6F6F]">
                   <span className="font-medium text-[#111111]">Credit record</span>
                   <span>3 months</span>
@@ -541,7 +541,7 @@ export default function LandingPage() {
             </article>
 
             {/* Always on */}
-            <article className="rounded-[28px] border border-black/[0.06] bg-white p-7 sm:p-8">
+            <article className="rounded-[28px] bg-[#F4F4F4] p-7 sm:p-8">
               <div className="flex items-end justify-between">
                 <div>
                   <p className="text-[11px] text-[#6F6F6F]">Reply time, last 30 days</p>
@@ -565,7 +565,7 @@ export default function LandingPage() {
             </article>
 
             {/* One place */}
-            <article className="rounded-[28px] border border-black/[0.06] bg-[#F3F8F1] p-7 sm:p-8">
+            <article className="rounded-[28px] bg-[#F3F8F1] p-7 sm:p-8">
               <div className="space-y-2">
                 {[
                   { label: "Orders", value: "128" },
@@ -627,7 +627,7 @@ export default function LandingPage() {
                 tone: "#DCD6F4",
               },
             ].map((step) => (
-              <div key={step.n} className="rounded-[28px] border border-black/[0.06] p-6" style={{ backgroundColor: `${step.tone}66` }}>
+              <div key={step.n} className="rounded-[28px] bg-[#F7F7F7] p-6" style={{ backgroundColor: `${step.tone}66` }}>
                 <div className="flex items-start justify-between">
                   <span className="text-[40px] font-semibold leading-none tracking-[-0.04em]">{step.n}</span>
                   <span className="text-[11px] font-medium italic text-[#6F6F6F]">Step {Number(step.n)}</span>
@@ -685,12 +685,12 @@ export default function LandingPage() {
             </div>
 
             <div className="flex flex-col gap-5">
-              <div className="rounded-[28px] border border-black/[0.06] bg-[#F9DCC4]/60 p-6">
+              <div className="rounded-[28px] bg-[#F9DCC4]/70 p-6">
                 <p className="text-[11px] text-[#6F6F6F]">Revenue this month</p>
                 <p className="mt-2 text-[38px] font-semibold leading-none tracking-[-0.03em]">₦4.8M</p>
                 <p className="mt-2 text-[11px] text-[#6F6F6F]">Up from ₦3.6M last month</p>
               </div>
-              <div className="rounded-[28px] border border-black/[0.06] bg-[#F7F7F7] p-6">
+              <div className="rounded-[28px] bg-[#F7F7F7] p-6">
                 <p className="text-[11px] text-[#6F6F6F]">Avg reply time</p>
                 <p className="mt-2 text-[38px] font-semibold leading-none tracking-[-0.03em]">14s</p>
                 <p className="mt-2 text-[11px] text-[#6F6F6F]">92% of DMs answered under a minute</p>
@@ -699,7 +699,7 @@ export default function LandingPage() {
           </div>
 
           <div className="mt-5 grid gap-5 md:grid-cols-2">
-            <div className="rounded-[28px] border border-black/[0.06] p-6">
+            <div className="rounded-[28px] bg-[#F7F7F7] p-6">
               <p className="text-[13px] font-semibold">Top sellers this month</p>
               <ul className="mt-4 space-y-3">
                 {[
@@ -714,7 +714,7 @@ export default function LandingPage() {
                 ))}
               </ul>
             </div>
-            <div className="rounded-[28px] border border-black/[0.06] p-6">
+            <div className="rounded-[28px] bg-[#F7F7F7] p-6">
               <p className="text-[13px] font-semibold">Where orders came from</p>
               <ul className="mt-4 space-y-2.5">
                 {[
@@ -753,7 +753,7 @@ export default function LandingPage() {
           </div>
 
           <div className="mt-12 grid gap-5 md:grid-cols-2">
-            <div className="rounded-[28px] border border-black/[0.06] bg-white p-7">
+            <div className="rounded-[28px] bg-[#F3F3F3] p-7">
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#9A9A9A]">Selling manually</p>
               <p className="mt-2 text-[15px] font-semibold">DMs, screenshots and waiting</p>
               <ul className="mt-5 space-y-3">
@@ -773,7 +773,7 @@ export default function LandingPage() {
               </ul>
             </div>
 
-            <div className="rounded-[28px] border border-[#2F80ED]/25 bg-[#2F80ED]/[0.04] p-7">
+            <div className="rounded-[28px] bg-[#2F80ED]/[0.06] p-7">
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#2F80ED]">With Tagly</p>
               <p className="mt-2 text-[15px] font-semibold">One agent, always on</p>
               <ul className="mt-5 space-y-3">
@@ -829,7 +829,7 @@ export default function LandingPage() {
               <figure key={item.name} className="flex flex-col rounded-[28px] p-7" style={{ backgroundColor: `${item.tint}80` }}>
                 <div className="text-[13px] tracking-[0.2em] text-[#111111]">★★★★★</div>
                 <blockquote className="mt-4 flex-1 text-[15px] leading-relaxed text-[#333]">“{item.quote}”</blockquote>
-                <figcaption className="mt-6 border-t border-black/[0.08] pt-4">
+                <figcaption className="mt-6 pt-4">
                   <p className="text-[13px] font-semibold">{item.name}</p>
                   <p className="mt-0.5 text-[11px] text-[#6F6F6F]">{item.role}</p>
                 </figcaption>
@@ -854,10 +854,10 @@ export default function LandingPage() {
             {pricing.map((plan) => (
               <div
                 key={plan.name}
-                className={`relative flex flex-col rounded-[28px] border p-7 ${
+                className={`relative flex flex-col rounded-[28px] p-7 ${
                   plan.featured
-                    ? "border-[#2F80ED]/30 bg-white shadow-[0_24px_60px_-30px_rgba(47,128,237,0.35)]"
-                    : "border-black/[0.07] bg-white"
+                    ? "bg-white shadow-[0_24px_60px_-30px_rgba(47,128,237,0.35)]"
+                    : "bg-[#F5F5F5]"
                 }`}
               >
                 {plan.featured && (
@@ -884,7 +884,7 @@ export default function LandingPage() {
                   className={`mt-7 inline-flex h-11 items-center justify-center rounded-full text-[13px] font-semibold transition-colors ${
                     plan.featured
                       ? "bg-[#2F80ED] text-white hover:bg-[#1F6FE0]"
-                      : "border border-black/10 bg-white text-[#111111] hover:border-black/25"
+                      : "bg-white text-[#111111] hover:bg-[#EAEAEA]"
                   }`}
                 >
                   {plan.cta}
@@ -896,7 +896,7 @@ export default function LandingPage() {
           <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[12px] text-[#6F6F6F]">
             <span className="font-serif text-[13px] italic">Every plan includes</span>
             {["AI sales agent", "WhatsApp setup", "Payments", "Free forever plan", "Cancel anytime"].map((item) => (
-              <span key={item} className="rounded-full border border-black/[0.08] bg-white px-3 py-1">
+              <span key={item} className="rounded-full bg-[#F1F1F1] px-3 py-1">
                 {item}
               </span>
             ))}
@@ -915,7 +915,7 @@ export default function LandingPage() {
             <p className="mt-4 max-w-[380px] text-[14px] leading-relaxed text-[#6F6F6F]">
               What sellers ask before their first automated sale.
             </p>
-            <div className="mt-6 rounded-[24px] border border-black/[0.07] bg-[#FAFAF8] p-5">
+            <div className="mt-6 rounded-[24px] bg-[#F4F4F4] p-5">
               <p className="text-[13px] font-semibold">Talk to the Tagly team</p>
               <p className="mt-1 text-[12px] text-[#6F6F6F]">Usually replies within an hour</p>
               <a
@@ -927,7 +927,7 @@ export default function LandingPage() {
             </div>
           </div>
 
-          <div className="divide-y divide-black/[0.06] border-y border-black/[0.06]">
+          <div>
             {faqs.map((item, index) => (
               <details key={item.q} className="group py-5" open={index === 0}>
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4">
@@ -935,7 +935,7 @@ export default function LandingPage() {
                     <span className="font-serif text-[13px] italic text-[#B58B6A]">{String(index + 1).padStart(2, "0")}</span>
                     <span className="text-[15px] font-medium">{item.q}</span>
                   </span>
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-black/10 text-[13px] text-[#6F6F6F] transition-transform group-open:rotate-45">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#F1F1F1] text-[13px] text-[#6F6F6F] transition-transform group-open:rotate-45">
                     +
                   </span>
                 </summary>
@@ -974,7 +974,7 @@ export default function LandingPage() {
       </section>
 
       {/* ---------------- Footer ---------------- */}
-      <footer className="border-t border-black/[0.06] py-12">
+      <footer className="py-12">
         <Container className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>
             <Image src="/tagly.png" alt="Tagly" width={520} height={241} className="h-auto w-[86px]" />
@@ -1008,7 +1008,7 @@ export default function LandingPage() {
             ]}
           />
         </Container>
-        <Container className="mt-10 flex flex-col gap-2 border-t border-black/[0.06] pt-6 text-[11px] text-[#9A9A9A] sm:flex-row sm:items-center sm:justify-between">
+        <Container className="mt-10 flex flex-col gap-2 pt-6 text-[11px] text-[#9A9A9A] sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} Tagly. All rights reserved.</p>
           <p>Lagos, Nigeria</p>
         </Container>
