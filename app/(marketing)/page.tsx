@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { ScrollReveal } from "@/components/marketing/scroll-reveal";
 import { InstagramIcon, TikTokIcon, WhatsAppIcon } from "@/components/marketing/social-icons";
 
 export const metadata: Metadata = {
@@ -162,8 +163,20 @@ const faqs = [
   },
 ];
 
-function Container({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <div className={`mx-auto w-full max-w-[1200px] px-5 sm:px-8 lg:px-10 ${className}`}>{children}</div>;
+function Container({
+  children,
+  className = "",
+  style,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  return (
+    <div style={style} className={`mx-auto w-full max-w-[1200px] px-5 sm:px-8 lg:px-10 ${className}`}>
+      {children}
+    </div>
+  );
 }
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
@@ -255,6 +268,8 @@ function StatTop({ index }: { index: number }) {
 export default function LandingPage() {
   return (
     <main className="min-h-screen bg-white font-sans text-[#111111] antialiased">
+      <ScrollReveal />
+
       {/* ---------------- Nav ---------------- */}
       <header className="sticky top-0 z-40 bg-white/85 backdrop-blur-md">
         <Container className="relative flex h-16 items-center justify-between gap-4">
@@ -304,35 +319,35 @@ export default function LandingPage() {
           }}
         />
         <Container className="flex flex-col items-center text-center">
-          <span className="inline-flex items-center gap-2 rounded-full bg-[#F1F1F1] px-4 py-2 text-xs font-medium text-[#6F6F6F] shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+          <span className="hero-in inline-flex items-center gap-2 rounded-full bg-[#F1F1F1] px-4 py-2 text-xs font-medium text-[#6F6F6F] shadow-[0_1px_2px_rgba(0,0,0,0.04)]" style={{ "--reveal-delay": "0ms" } as React.CSSProperties}>
             <InstagramIcon className="h-3.5 w-3.5" />
             <TikTokIcon className="h-3.5 w-3.5" />
             <WhatsAppIcon className="h-3.5 w-3.5" />
             Built for sellers on Instagram · TikTok · WhatsApp
           </span>
 
-          <h1 className="mt-7 max-w-[900px] text-balance text-[40px] font-semibold leading-[1.04] tracking-[-0.03em] sm:text-6xl lg:text-[76px]">
+          <h1 className="hero-in mt-7 max-w-[900px] text-balance text-[40px] font-semibold leading-[1.04] tracking-[-0.03em] sm:text-6xl lg:text-[76px]" style={{ "--reveal-delay": "90ms" } as React.CSSProperties}>
             Turning informal sellers into{" "}
             <em className="font-serif font-normal italic tracking-[-0.02em]">bankable customers.</em>
           </h1>
 
-          <p className="mt-6 max-w-[620px] text-pretty text-base leading-relaxed text-[#6F6F6F] sm:text-lg">
+          <p className="hero-in mt-6 max-w-[620px] text-pretty text-base leading-relaxed text-[#6F6F6F] sm:text-lg" style={{ "--reveal-delay": "180ms" } as React.CSSProperties}>
             Tagly is an AI sales agent that talks to your customers, takes their orders, and processes their payments
             instantly.
           </p>
 
-          <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row">
+          <div className="hero-in mt-8 flex flex-col items-center gap-3 sm:flex-row" style={{ "--reveal-delay": "260ms" } as React.CSSProperties}>
             <PrimaryButton href={SIGNUP}>Get Started Free</PrimaryButton>
             <GhostButton href={LOGIN}>Log in</GhostButton>
           </div>
 
-          <p className="mt-5 text-xs font-medium text-[#9A9A9A]">
+          <p className="hero-in mt-5 text-xs font-medium text-[#9A9A9A]" style={{ "--reveal-delay": "340ms" } as React.CSSProperties}>
             Trusted by 500+ micro-businesses · Free to start · No card required
           </p>
         </Container>
 
         {/* Reel fan */}
-        <Container className="relative mt-10 max-w-[1120px] sm:mt-12">
+        <Container className="hero-in relative mt-10 max-w-[1120px] sm:mt-12" style={{ "--reveal-delay": "420ms" } as React.CSSProperties}>
           <div className="grid grid-cols-5 items-center gap-1.5 py-6 sm:gap-3 sm:py-8 lg:gap-5">
             {reelCards.map((card, i) => (
               <figure
@@ -392,7 +407,7 @@ export default function LandingPage() {
       {/* ---------------- Problem / Stats ---------------- */}
       <section className="py-20 sm:py-24">
         <Container>
-          <div className="mx-auto max-w-[760px] text-center">
+          <div data-reveal className="mx-auto max-w-[760px] text-center">
             <SectionLabel>The problem</SectionLabel>
             <h2 className="mt-5 text-balance text-3xl font-semibold leading-[1.08] tracking-[-0.02em] sm:text-[44px]">
               Social media drives demand. Checkout still happens in DMs.
@@ -406,8 +421,9 @@ export default function LandingPage() {
             {stats.map((stat, index) => (
               <div
                 key={stat.value}
+                data-reveal
                 className="rounded-[28px] bg-[#F7F7F7] p-6"
-                style={{ backgroundColor: `${stat.tone}55` }}
+                style={{ backgroundColor: `${stat.tone}55`, "--reveal-delay": `${index * 80}ms` } as React.CSSProperties}
               >
                 <StatTop index={index} />
                 <p className="text-[44px] font-semibold leading-none tracking-[-0.03em]">{stat.value}</p>
@@ -425,7 +441,7 @@ export default function LandingPage() {
       {/* ---------------- Results ---------------- */}
       <section className="bg-[#FAFAF8] py-20 sm:py-24">
         <Container>
-          <div className="mx-auto max-w-[720px] text-center">
+          <div data-reveal className="mx-auto max-w-[720px] text-center">
             <SectionLabel>Proof</SectionLabel>
             <h2 className="mt-5 text-3xl font-semibold leading-[1.08] tracking-[-0.02em] sm:text-[44px]">
               From DM to paid order
@@ -436,8 +452,13 @@ export default function LandingPage() {
           </div>
 
           <div className="mt-14 grid gap-8 md:grid-cols-3">
-            {results.map((item) => (
-              <div key={item.handle} className="flex flex-col items-center text-center">
+            {results.map((item, index) => (
+              <div
+                key={item.handle}
+                data-reveal
+                className="flex flex-col items-center text-center"
+                style={{ "--reveal-delay": `${index * 90}ms` } as React.CSSProperties}
+              >
                 {/* Phone */}
                 <div className="relative w-full max-w-[270px] rounded-[36px] border-[6px] border-[#111111] bg-white shadow-[0_30px_60px_-30px_rgba(17,17,17,0.35)]">
                   <div className="relative overflow-hidden rounded-[28px] bg-black">
@@ -466,7 +487,7 @@ export default function LandingPage() {
       {/* ---------------- Features ---------------- */}
       <section id="features" className="scroll-mt-24 py-20 sm:py-24">
         <Container>
-          <div className="mx-auto max-w-[760px] text-center">
+          <div data-reveal className="mx-auto max-w-[760px] text-center">
             <SectionLabel>The solution</SectionLabel>
             <h2 className="mt-5 text-3xl font-semibold leading-[1.08] tracking-[-0.02em] sm:text-[44px]">
               Your AI sales agent
@@ -478,7 +499,7 @@ export default function LandingPage() {
 
           <div className="mt-12 grid gap-5 lg:grid-cols-2">
             {/* Engage */}
-            <article className="flex flex-col overflow-hidden rounded-[28px] bg-[#FDF8F3] p-7 sm:p-9">
+            <article data-reveal className="flex flex-col overflow-hidden rounded-[28px] bg-[#FDF8F3] p-7 sm:p-9" style={{ "--reveal-delay": "0ms" } as React.CSSProperties}>
               <div className="rounded-2xl bg-white p-4">
                 <div className="mb-3 flex items-center justify-between text-[11px] text-[#9A9A9A]">
                   <span className="font-medium text-[#111111]">Live conversation</span>
@@ -517,7 +538,7 @@ export default function LandingPage() {
             </article>
 
             {/* Take orders */}
-            <article className="flex flex-col overflow-hidden rounded-[28px] bg-[#F2F9F5] p-7 sm:p-9">
+            <article data-reveal className="flex flex-col overflow-hidden rounded-[28px] bg-[#F2F9F5] p-7 sm:p-9" style={{ "--reveal-delay": "80ms" } as React.CSSProperties}>
               <div className="rounded-2xl bg-white p-4">
                 <div className="flex items-center gap-3 rounded-xl bg-[#F7F7F7] p-2.5">
                   <div className="h-12 w-12 overflow-hidden rounded-lg">
@@ -562,7 +583,7 @@ export default function LandingPage() {
             </article>
 
             {/* Credit */}
-            <article className="rounded-[28px] bg-[#F7F6FC] p-7 sm:p-8">
+            <article data-reveal className="rounded-[28px] bg-[#F7F6FC] p-7 sm:p-8" style={{ "--reveal-delay": "160ms" } as React.CSSProperties}>
               <div className="rounded-2xl bg-white p-4">
                 <div className="flex items-center justify-between text-[11px] text-[#6F6F6F]">
                   <span className="font-medium text-[#111111]">Credit record</span>
@@ -591,7 +612,7 @@ export default function LandingPage() {
             </article>
 
             {/* Always on */}
-            <article className="rounded-[28px] bg-[#F4F4F4] p-7 sm:p-8">
+            <article data-reveal className="rounded-[28px] bg-[#F4F4F4] p-7 sm:p-8" style={{ "--reveal-delay": "240ms" } as React.CSSProperties}>
               <div className="flex items-end justify-between">
                 <div>
                   <p className="text-[11px] text-[#6F6F6F]">Reply time, last 30 days</p>
@@ -615,7 +636,7 @@ export default function LandingPage() {
             </article>
 
             {/* One place */}
-            <article className="rounded-[28px] bg-[#F3F8F1] p-7 sm:p-8">
+            <article data-reveal className="rounded-[28px] bg-[#F3F8F1] p-7 sm:p-8" style={{ "--reveal-delay": "320ms" } as React.CSSProperties}>
               <div className="space-y-2">
                 {[
                   { label: "Orders", value: "128" },
@@ -640,7 +661,7 @@ export default function LandingPage() {
       {/* ---------------- How it works ---------------- */}
       <section id="how-it-works" className="scroll-mt-24 bg-[#FAFAF8] py-20 sm:py-24">
         <Container>
-          <div className="mx-auto max-w-[720px] text-center">
+          <div data-reveal className="mx-auto max-w-[720px] text-center">
             <SectionLabel>How it works</SectionLabel>
             <h2 className="mt-5 text-3xl font-semibold leading-[1.08] tracking-[-0.02em] sm:text-[44px]">
               Live in four steps
@@ -676,8 +697,13 @@ export default function LandingPage() {
                 body: "Payments settle instantly, and every order builds your business record.",
                 tone: "#DCD6F4",
               },
-            ].map((step) => (
-              <div key={step.n} className="rounded-[28px] bg-[#F7F7F7] p-6" style={{ backgroundColor: `${step.tone}66` }}>
+            ].map((step, index) => (
+              <div
+                key={step.n}
+                data-reveal
+                className="rounded-[28px] bg-[#F7F7F7] p-6"
+                style={{ backgroundColor: `${step.tone}66`, "--reveal-delay": `${index * 80}ms` } as React.CSSProperties}
+              >
                 <div className="flex items-start justify-between">
                   <span className="text-[40px] font-semibold leading-none tracking-[-0.04em]">{step.n}</span>
                   <span className="text-[11px] font-medium italic text-[#6F6F6F]">Step {Number(step.n)}</span>
@@ -693,7 +719,7 @@ export default function LandingPage() {
       {/* ---------------- Report ---------------- */}
       <section className="py-20 sm:py-24">
         <Container>
-          <div className="mx-auto max-w-[760px] text-center">
+          <div data-reveal className="mx-auto max-w-[760px] text-center">
             <SectionLabel>For lenders</SectionLabel>
             <h2 className="mt-5 text-3xl font-semibold leading-[1.08] tracking-[-0.02em] sm:text-[44px]">
               A record you can take to a lender
@@ -792,7 +818,7 @@ export default function LandingPage() {
       {/* ---------------- Comparison ---------------- */}
       <section className="bg-[#FAFAF8] py-20 sm:py-24">
         <Container>
-          <div className="mx-auto max-w-[760px] text-center">
+          <div data-reveal className="mx-auto max-w-[760px] text-center">
             <SectionLabel>Why Tagly</SectionLabel>
             <h2 className="mt-5 text-3xl font-semibold leading-[1.08] tracking-[-0.02em] sm:text-[44px]">
               Why sellers switch to Tagly
@@ -803,7 +829,7 @@ export default function LandingPage() {
           </div>
 
           <div className="mt-12 grid gap-5 md:grid-cols-2">
-            <div className="rounded-[28px] bg-[#F3F3F3] p-7">
+            <div data-reveal className="rounded-[28px] bg-[#F3F3F3] p-7">
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#9A9A9A]">Selling manually</p>
               <p className="mt-2 text-[15px] font-semibold">DMs, screenshots and waiting</p>
               <ul className="mt-5 space-y-3">
@@ -823,7 +849,7 @@ export default function LandingPage() {
               </ul>
             </div>
 
-            <div className="rounded-[28px] bg-[#2F80ED]/[0.06] p-7">
+            <div data-reveal className="rounded-[28px] bg-[#2F80ED]/[0.06] p-7" style={{ "--reveal-delay": "90ms" } as React.CSSProperties}>
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#2F80ED]">With Tagly</p>
               <p className="mt-2 text-[15px] font-semibold">One agent, always on</p>
               <ul className="mt-5 space-y-3">
@@ -848,7 +874,7 @@ export default function LandingPage() {
       {/* ---------------- Testimonials ---------------- */}
       <section className="py-20 sm:py-24">
         <Container>
-          <div className="mx-auto max-w-[720px] text-center">
+          <div data-reveal className="mx-auto max-w-[720px] text-center">
             <SectionLabel>Testimonials</SectionLabel>
             <h2 className="mt-5 text-3xl font-semibold leading-[1.08] tracking-[-0.02em] sm:text-[44px]">
               Sellers who stopped missing orders
@@ -875,8 +901,13 @@ export default function LandingPage() {
                 role: "Beauty Seller · Shop Zuri",
                 tint: "#CFE8DA",
               },
-            ].map((item) => (
-              <figure key={item.name} className="flex flex-col rounded-[28px] p-7" style={{ backgroundColor: `${item.tint}80` }}>
+            ].map((item, index) => (
+              <figure
+                key={item.name}
+                data-reveal
+                className="flex flex-col rounded-[28px] p-7"
+                style={{ backgroundColor: `${item.tint}80`, "--reveal-delay": `${index * 90}ms` } as React.CSSProperties}
+              >
                 <div className="text-[13px] tracking-[0.2em] text-[#111111]">★★★★★</div>
                 <blockquote className="mt-4 flex-1 text-[15px] leading-relaxed text-[#333]">“{item.quote}”</blockquote>
                 <figcaption className="mt-6 pt-4">
@@ -892,7 +923,7 @@ export default function LandingPage() {
       {/* ---------------- Pricing ---------------- */}
       <section id="pricing" className="scroll-mt-24 bg-[#FAFAF8] py-20 sm:py-24">
         <Container>
-          <div className="mx-auto max-w-[720px] text-center">
+          <div data-reveal className="mx-auto max-w-[720px] text-center">
             <SectionLabel>Pricing</SectionLabel>
             <h2 className="mt-5 text-3xl font-semibold leading-[1.08] tracking-[-0.02em] sm:text-[44px]">Simple pricing</h2>
             <p className="mx-auto mt-4 max-w-[520px] text-[15px] leading-relaxed text-[#6F6F6F]">
@@ -901,9 +932,11 @@ export default function LandingPage() {
           </div>
 
           <div className="mt-12 grid gap-5 lg:grid-cols-3">
-            {pricing.map((plan) => (
+            {pricing.map((plan, index) => (
               <div
                 key={plan.name}
+                data-reveal
+                style={{ "--reveal-delay": `${index * 90}ms` } as React.CSSProperties}
                 className={`relative flex flex-col rounded-[28px] p-7 ${
                   plan.featured
                     ? "bg-white shadow-[0_24px_60px_-30px_rgba(47,128,237,0.35)]"
@@ -999,7 +1032,7 @@ export default function LandingPage() {
       {/* ---------------- Final CTA ---------------- */}
       <section className="pb-20">
         <Container>
-          <div className="relative overflow-hidden rounded-[36px] px-6 py-16 text-center sm:px-12 sm:py-20">
+          <div data-reveal className="relative overflow-hidden rounded-[36px] px-6 py-16 text-center sm:px-12 sm:py-20">
             <div
               aria-hidden
               className="absolute inset-0 -z-10"
