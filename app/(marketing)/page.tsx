@@ -257,12 +257,12 @@ export default function LandingPage() {
     <main className="min-h-screen bg-white font-sans text-[#111111] antialiased">
       {/* ---------------- Nav ---------------- */}
       <header className="sticky top-0 z-40 bg-white/85 backdrop-blur-md">
-        <Container className="flex h-16 items-center justify-between gap-4">
+        <Container className="relative flex h-16 items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-2" aria-label="Tagly home">
             <Image src="/tagly.png" alt="Tagly" width={520} height={241} priority className="h-auto w-[78px]" />
           </Link>
 
-          <nav className="hidden items-center gap-1 rounded-full bg-[#F5F5F5] px-1.5 py-1.5 md:flex">
+          <nav className="absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-[#F5F5F5] px-1.5 py-1.5 md:flex">
             {[
               { href: "#how-it-works", label: "How it works" },
               { href: "#features", label: "Features" },
@@ -1060,7 +1060,15 @@ export default function LandingPage() {
         </Container>
         <Container className="mt-10 flex flex-col gap-2 pt-6 text-[11px] text-[#9A9A9A] sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} Tagly. All rights reserved.</p>
-          <p>Lagos, Nigeria</p>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link href="/privacy" className="font-medium text-[#6F6F6F] transition-colors hover:text-[#111111]">
+              Privacy Policy
+            </Link>
+            <Link href="/terms" className="font-medium text-[#6F6F6F] transition-colors hover:text-[#111111]">
+              Terms of Service
+            </Link>
+            <span>Lagos, Nigeria</span>
+          </div>
         </Container>
       </footer>
     </main>
