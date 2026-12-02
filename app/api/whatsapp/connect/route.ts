@@ -22,7 +22,7 @@ type ConnectBody = {
   redirectUri?: unknown;
 };
 
-type Failure = { error: string; status: number };
+type Failure = { error: string; status: number; appNotActive?: boolean };
 
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -40,6 +40,53 @@ function metaErrorCodes(payload: unknown): { code: string; subcode: string } {
     code: text((maybeError as { code?: unknown }).code),
     subcode: text((maybeError as { error_subcode?: unknown }).error_subcode),
   };
+}
+
+const APP_NOT_ACTIVE_MESSAGE =
+  "Your Facebook account is not authorized yet. Please contact support to be added as a tester, or wait until Tagly is fully live.";
+
+function metaErrorDetail(payload: unknown): {
+  message: string;
+  code: string;
+  subcode: string;
+  type: string;
+} {
+  const maybeError =
+    payload && typeof payload === "object"
+      ? (payload as { error?: unknown }).error
+      : null;
+  if (typeof maybeError === "string") {
+    return { message: maybeError, code: "", subcode: "", type: "" };
+  }
+  if (!maybeError || typeof maybeError !== "object") {
+    return { message: "", code: "", subcode: "", type: "" };
+  }
+  return {
+    message: text((maybeError as { message?: unknown }).message),
+    code: text((maybeError as { code?: unknown }).code),
+    subcode: text((maybeError as { error_subcode?: unknown }).error_subcode),
+    type: text((maybeError as { type?: unknown }).type),
+  };
+}
+
+/**
+ * Meta answers code 200 / OAuthException with "App not active" while the app is
+ * in Development mode and the signed-in user is not a tester or developer. It
+ * can come back from any Graph call (token exchange, /me, WABA lookups), so
+ * every failure is checked against it before returning a generic message.
+ */
+function isAppNotActive(payload: unknown): boolean {
+  const detail = metaErrorDetail(payload);
+  const message = detail.message.toLowerCase();
+  if (!message) return false;
+  return (
+    message.includes("app not active") ||
+    message.includes("app is not active") ||
+    message.includes("app not available") ||
+    message.includes("app is not available") ||
+    message.includes("app is not accessible") ||
+    message.includes("not accessible right now")
+  );
 }
 
 function metaError(payload: unknown, fallback: string): string {
@@ -124,13 +171,21 @@ async function exchangeForLongLivedToken(
     }
 
     const detail = metaError(res.payload, "Token exchange failed.");
+    const meta = metaErrorDetail(res.payload);
     console.error("[whatsapp/connect] long-lived token exchange failed", {
       business_id: businessId,
       status: res.status,
       detail,
-      ...metaErrorCodes(res.payload),
+      error_code: meta.code || null,
+      error_subcode: meta.subcode || null,
+      error_type: meta.type || null,
+      app_not_active: isAppNotActive(res.payload),
     });
-    return { error: detail, status: 400 };
+    return {
+      error: detail,
+      status: 400,
+      appNotActive: isAppNotActive(res.payload),
+    };
   } catch (error) {
     console.error("[whatsapp/connect] long-lived exchange request error", error);
     return { error: "Could not reach Meta. Please try again.", status: 502 };
@@ -146,8 +201,9 @@ async function wabaIdsFromTokenScopes(
   appId: string,
   appSecret: string,
   businessId: string
-): Promise<string[]> {
+): Promise<{ ids: string[]; appNotActive: boolean }> {
   const ids: string[] = [];
+  let appNotActive = false;
   const debugUrl = new URL(`${GRAPH_API}/debug_token`);
   debugUrl.searchParams.set("input_token", accessToken);
   debugUrl.searchParams.set("access_token", `${appId}|${appSecret}`);
@@ -164,12 +220,18 @@ async function wabaIdsFromTokenScopes(
         : null;
 
     if (!debug.ok) {
+      const meta = metaErrorDetail(debug.payload);
+      appNotActive = isAppNotActive(debug.payload);
       console.error("[whatsapp/connect] debug_token failed", {
         business_id: businessId,
         status: debug.status,
         detail: metaError(debug.payload, "debug_token request failed"),
+        error_code: meta.code || null,
+        error_subcode: meta.subcode || null,
+        error_type: meta.type || null,
+        app_not_active: appNotActive,
       });
-      return ids;
+      return { ids, appNotActive };
     }
 
     if (Array.isArray(scopes)) {
@@ -200,7 +262,7 @@ async function wabaIdsFromTokenScopes(
     console.error("[whatsapp/connect] debug_token request error", error);
   }
 
-  return ids;
+  return { ids, appNotActive };
 }
 
 /**
@@ -216,9 +278,14 @@ async function discoverWabaIds(
   appId: string,
   appSecret: string,
   businessId: string
-): Promise<{ wabaIds: string[]; metaBusinessIds: string[] }> {
+): Promise<{
+  wabaIds: string[];
+  metaBusinessIds: string[];
+  appNotActive: boolean;
+}> {
   const wabaIds: string[] = [];
   const metaBusinessIds: string[] = [];
+  let appNotActive = false;
 
   const add = (id: string) => {
     if (id && !wabaIds.includes(id)) wabaIds.push(id);
@@ -237,11 +304,16 @@ async function discoverWabaIds(
     const businesses = records(businessesRes.payload);
 
     if (!businessesRes.ok) {
+      const meta = metaErrorDetail(businessesRes.payload);
+      appNotActive = appNotActive || isAppNotActive(businessesRes.payload);
       console.error("[whatsapp/connect] /me/businesses failed", {
         business_id: businessId,
         status: businessesRes.status,
         detail: metaError(businessesRes.payload, "Could not read Meta businesses."),
-        ...metaErrorCodes(businessesRes.payload),
+        error_code: meta.code || null,
+        error_subcode: meta.subcode || null,
+        error_type: meta.type || null,
+        app_not_active: isAppNotActive(businessesRes.payload),
       });
     }
 
@@ -261,12 +333,17 @@ async function discoverWabaIds(
       const owned = records(ownedRes.payload);
 
       if (!ownedRes.ok) {
+        const meta = metaErrorDetail(ownedRes.payload);
+        appNotActive = appNotActive || isAppNotActive(ownedRes.payload);
         console.error("[whatsapp/connect] owned WABAs lookup failed", {
           business_id: businessId,
           meta_business_id: metaBusinessId,
           status: ownedRes.status,
           detail: metaError(ownedRes.payload, "Could not read owned WABAs."),
-          ...metaErrorCodes(ownedRes.payload),
+          error_code: meta.code || null,
+          error_subcode: meta.subcode || null,
+          error_type: meta.type || null,
+          app_not_active: isAppNotActive(ownedRes.payload),
         });
         continue;
       }
@@ -278,23 +355,32 @@ async function discoverWabaIds(
     console.error("[whatsapp/connect] business lookup request error", error);
   }
 
-  const scopeIds = await wabaIdsFromTokenScopes(
+  const scopes = await wabaIdsFromTokenScopes(
     accessToken,
     appId,
     appSecret,
     businessId
   );
-  for (const id of scopeIds) add(id);
+  appNotActive = appNotActive || scopes.appNotActive;
+  for (const id of scopes.ids) add(id);
 
   console.log("[whatsapp/connect] WABA discovery summary", {
     business_id: businessId,
     meta_businesses: businessCount,
     owned_wabas: ownedCount,
-    scoped_wabas: scopeIds.length,
+    scoped_wabas: scopes.ids.length,
     candidates: wabaIds.length,
+    app_not_active: appNotActive,
   });
 
-  return { wabaIds, metaBusinessIds };
+  if (appNotActive) {
+    console.error(
+      "[whatsapp/connect] Facebook app is not active for this user during WABA discovery",
+      { business_id: businessId }
+    );
+  }
+
+  return { wabaIds, metaBusinessIds, appNotActive };
 }
 
 /**
@@ -374,14 +460,23 @@ async function pickPhoneNumber(
         res.payload,
         "Could not read the phone numbers on this WhatsApp Business Account."
       );
+      const meta = metaErrorDetail(res.payload);
+      const appNotActive = isAppNotActive(res.payload);
       console.error("[whatsapp/connect] phone lookup failed", {
         business_id: businessId,
         waba_id: wabaId,
         status: res.status,
         detail,
-        ...metaErrorCodes(res.payload),
+        error_code: meta.code || null,
+        error_subcode: meta.subcode || null,
+        error_type: meta.type || null,
+        app_not_active: appNotActive,
       });
-      return { error: detail, status: 502 };
+      return {
+        error: appNotActive ? APP_NOT_ACTIVE_MESSAGE : detail,
+        status: appNotActive ? 403 : 502,
+        appNotActive,
+      };
     }
 
     const numbers = records(res.payload).filter((item) => text(item.id));
@@ -450,14 +545,23 @@ async function subscribeApp(
         res.payload,
         "Meta could not subscribe the app to this WhatsApp Business Account."
       );
+      const meta = metaErrorDetail(res.payload);
+      const appNotActive = isAppNotActive(res.payload);
       console.error("[whatsapp/connect] subscribe failed", {
         business_id: businessId,
         waba_id: wabaId,
         status: res.status,
         detail,
-        ...metaErrorCodes(res.payload),
+        error_code: meta.code || null,
+        error_subcode: meta.subcode || null,
+        error_type: meta.type || null,
+        app_not_active: appNotActive,
       });
-      return { error: detail, status: 502 };
+      return {
+        error: appNotActive ? APP_NOT_ACTIVE_MESSAGE : detail,
+        status: appNotActive ? 403 : 502,
+        appNotActive,
+      };
     }
 
     return { ok: true };
@@ -545,6 +649,16 @@ async function connectWithLoginToken(input: {
   );
 
   if ("error" in exchange) {
+    if (exchange.appNotActive) {
+      console.error(
+        "[whatsapp/connect] Facebook app is not active for this user (token exchange)",
+        { business_id: businessId, detail: exchange.error }
+      );
+      return NextResponse.json(
+        { ok: false, error: APP_NOT_ACTIVE_MESSAGE },
+        { status: 403 }
+      );
+    }
     console.warn(
       "[whatsapp/connect] continuing with the short-lived login token after a failed exchange",
       { business_id: businessId, detail: exchange.error }
@@ -563,6 +677,13 @@ async function connectWithLoginToken(input: {
     appSecret,
     businessId
   );
+
+  if (discovery.appNotActive && discovery.wabaIds.length === 0) {
+    return NextResponse.json(
+      { ok: false, error: APP_NOT_ACTIVE_MESSAGE },
+      { status: 403 }
+    );
+  }
 
   const wabaChoice = await pickWabaId(
     discovery.wabaIds,
@@ -739,14 +860,24 @@ export async function POST(req: Request) {
     if (!tokenRes.ok) {
       const detail = metaError(tokenPayload, "Token exchange failed.");
       const codes = metaErrorCodes(tokenPayload);
+      const meta = metaErrorDetail(tokenPayload);
+      const appNotActive = isAppNotActive(tokenPayload);
       console.error("[whatsapp/connect] token exchange failed", {
         business_id: business.id,
         status: tokenRes.status,
         detail,
         error_code: codes.code || null,
         error_subcode: codes.subcode || null,
+        error_type: meta.type || null,
+        app_not_active: appNotActive,
         sent_redirect_uri: false,
       });
+      if (appNotActive) {
+        return NextResponse.json(
+          { ok: false, error: APP_NOT_ACTIVE_MESSAGE },
+          { status: 403 }
+        );
+      }
       if (codes.subcode === "36008") {
         console.warn(
           "[whatsapp/connect] Meta returned error_subcode 36008. The request already omits redirect_uri; the remaining causes are the Embedded Signup configuration type (use User access token) or a mismatched app domain."
@@ -782,6 +913,12 @@ export async function POST(req: Request) {
       appSecret,
       business.id
     );
+    if (discovery.appNotActive && discovery.wabaIds.length === 0) {
+      return NextResponse.json(
+        { ok: false, error: APP_NOT_ACTIVE_MESSAGE },
+        { status: 403 }
+      );
+    }
     const choice = await pickWabaId(discovery.wabaIds, codeToken, business.id);
     if ("error" in choice) {
       return NextResponse.json(
