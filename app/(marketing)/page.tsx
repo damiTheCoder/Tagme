@@ -15,11 +15,11 @@ const LOGIN = "/login";
 const SUPPORT = "mailto:support@usetagly.link";
 
 const reelCards = [
-  { src: "/landing/hero-coffee.jpg", handle: "@davidselectronics", stat: "18 orders", rot: -8, y: 26 },
-  { src: "/landing/hero-beauty.jpg", handle: "@amakafashion", stat: "41 orders", rot: -4, y: 6 },
-  { src: "/landing/hero-fitness.jpg", handle: "@zuriabeauty", stat: "62 orders", rot: 0, y: -6 },
-  { src: "/landing/hero-founder.jpg", handle: "@kikifashion", stat: "31 orders", rot: 4, y: 6 },
-  { src: "/landing/hero-creator.jpg", handle: "@tundrafits", stat: "86 orders", rot: 8, y: 26 },
+  { src: "/landing/hero-coffee.jpg", handle: "@davidselectronics", stat: "18 orders", rot: -8, y: 8 },
+  { src: "/landing/hero-beauty.jpg", handle: "@amakafashion", stat: "41 orders", rot: -4, y: 3 },
+  { src: "/landing/hero-fitness.jpg", handle: "@zuriabeauty", stat: "62 orders", rot: 0, y: -3 },
+  { src: "/landing/hero-founder.jpg", handle: "@kikifashion", stat: "31 orders", rot: 4, y: 3 },
+  { src: "/landing/hero-creator.jpg", handle: "@tundrafits", stat: "86 orders", rot: 8, y: 8 },
 ];
 
 const sellerLogos = [
@@ -287,38 +287,42 @@ export default function LandingPage() {
         </Container>
 
         {/* Reel fan */}
-        <Container className="relative mt-10 hidden max-w-[1080px] items-center justify-center py-6 lg:flex">
-          {reelCards.map((card, i) => (
-            <figure
-              key={card.handle}
-              className="relative h-[320px] w-[190px] shrink-0 overflow-hidden rounded-2xl bg-black shadow-[0_18px_40px_-18px_rgba(17,17,17,0.45)] transition-transform duration-500 hover:-translate-y-2"
-              style={{
-                transform: `rotate(${card.rot}deg) translateY(${card.y}px)`,
-                marginLeft: i === 0 ? 0 : "-26px",
-                zIndex: 5 - Math.abs(2 - i),
-              }}
-            >
-              <Image src={card.src} alt="" width={450} height={800} className="h-[320px] w-full object-cover" />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-3 pb-3 pt-14">
-                <p className="text-[11px] font-semibold text-white">{card.handle}</p>
-                <p className="text-[10px] text-white/70">{card.stat}</p>
-              </div>
-            </figure>
-          ))}
-        </Container>
+        <Container className="relative mt-10 max-w-[1120px] sm:mt-12">
+          <div className="grid grid-cols-5 items-center gap-1.5 py-6 sm:gap-3 sm:py-8 lg:gap-5">
+            {reelCards.map((card, i) => (
+              <figure
+                key={card.handle}
+                className="relative w-full overflow-hidden rounded-[10px] bg-black shadow-[0_14px_30px_-16px_rgba(17,17,17,0.5)] sm:rounded-xl lg:rounded-2xl"
+                style={{
+                  transform: `rotate(${card.rot}deg) translateY(${card.y}%)`,
+                  zIndex: 5 - Math.abs(2 - i),
+                }}
+              >
+                <Image src={card.src} alt="" width={450} height={800} className="h-auto w-full object-cover" />
 
-        {/* Mobile reel row */}
-        <div className="mt-10 flex items-start gap-3 overflow-x-auto px-5 pb-6 lg:hidden">
-          {reelCards.slice(0, 4).map((card) => (
-            <figure key={card.handle} className="relative h-[250px] w-[150px] shrink-0 overflow-hidden rounded-xl bg-black">
-              <Image src={card.src} alt="" width={450} height={800} className="h-[250px] w-full object-cover" />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-2.5 pb-2.5 pt-8">
-                <p className="text-[10px] font-semibold text-white">{card.handle}</p>
-                <p className="text-[9px] text-white/70">{card.stat}</p>
-              </div>
-            </figure>
-          ))}
-        </div>
+                <span className="absolute left-1.5 top-1.5 hidden items-center gap-1 rounded-full bg-white/95 px-1.5 py-0.5 text-[9px] font-medium text-[#111111] shadow-sm sm:inline-flex">
+                  {i === 2 ? (
+                    <>
+                      <span className="h-1 w-1 rounded-full bg-[#25D366]" />
+                      Live
+                    </>
+                  ) : (
+                    <>▶ {card.stat.split(" ")[0]}</>
+                  )}
+                </span>
+
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent px-1.5 pb-1.5 pt-5 sm:px-2.5 sm:pb-2.5 sm:pt-10 lg:px-3 lg:pb-3">
+                  <p className="truncate text-[7px] font-semibold leading-tight text-white sm:text-[10px] lg:text-[11px]">
+                    {card.handle}
+                  </p>
+                  <p className="truncate text-[6px] leading-tight text-white/70 sm:text-[8px] lg:text-[10px]">
+                    {card.stat}
+                  </p>
+                </div>
+              </figure>
+            ))}
+          </div>
+        </Container>
       </section>
 
       {/* ---------------- Logo ticker ---------------- */}
