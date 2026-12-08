@@ -353,3 +353,28 @@
     animation: none;
   }
 }
+
+/* Hero typing indicator */
+@keyframes tagly-typing {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+.animate-tagly-dot {
+  animation: tagly-typing 1.3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-tagly-dot {
+    animation: none;
+    opacity: 1;
+  }
+}

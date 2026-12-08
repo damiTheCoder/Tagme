@@ -248,7 +248,7 @@ export function WorkGrid() {
       </div>
 
       <div className="mt-8 gap-6 sm:columns-2 lg:columns-3">
-        {visible.map((card) => (
+        {visible.map((card, index) => (
           <article key={card.id} className="mb-6 break-inside-avoid">
             <div
               className={`group relative w-full overflow-hidden rounded-[14px] ${ratioClass[card.ratio]}`}
@@ -276,9 +276,16 @@ export function WorkGrid() {
                 )}
               </div>
             </div>
-            <div className="mt-2.5 flex items-baseline justify-between gap-3">
-              <h3 className="text-[13px] font-medium text-[#0C0C0C]">{card.title}</h3>
-              <p className="shrink-0 text-[11px] text-[#8E8E8E]">{card.category}</p>
+            <div className="mt-3">
+              <div
+                className={`inline-flex max-w-full items-baseline gap-2 rounded-lg px-3 py-1.5 ${
+                  ["-rotate-2", "rotate-1", "-rotate-1", "rotate-2"][index % 4]
+                }`}
+                style={{ backgroundColor: card.tone }}
+              >
+                <h3 className="text-[13px] font-medium text-[#0C0C0C]">{card.title}</h3>
+                <p className="shrink-0 text-[10px] font-medium text-[#4A4A4A]">{card.category}</p>
+              </div>
             </div>
           </article>
         ))}

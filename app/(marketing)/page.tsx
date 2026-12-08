@@ -115,9 +115,15 @@ export default function LandingPage() {
           <br className="hidden lg:block" />
           takes their orders,{" "}
           <span className="ml-2 inline-flex items-center gap-1.5 rounded-full bg-[#F7D95C] px-3 py-2 align-middle sm:gap-2 sm:px-4 lg:px-5">
-            <span className="h-2 w-2 rounded-full bg-[#0C0C0C] sm:h-3 sm:w-3" />
-            <span className="h-2 w-2 rounded-full bg-[#B59A2E] sm:h-3 sm:w-3" />
-            <span className="h-2 w-2 rounded-full bg-[#D8C36B] sm:h-3 sm:w-3" />
+            <span className="animate-tagly-dot h-2 w-2 rounded-full bg-[#0C0C0C] sm:h-3 sm:w-3" />
+            <span
+              className="animate-tagly-dot h-2 w-2 rounded-full bg-[#B59A2E] sm:h-3 sm:w-3"
+              style={{ animationDelay: "0.16s" }}
+            />
+            <span
+              className="animate-tagly-dot h-2 w-2 rounded-full bg-[#D8C36B] sm:h-3 sm:w-3"
+              style={{ animationDelay: "0.32s" }}
+            />
           </span>
           <br className="hidden lg:block" />
           and processes payments instantly.
