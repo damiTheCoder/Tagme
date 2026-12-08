@@ -4,9 +4,8 @@ import Link from "next/link";
 import { Inter, Pacifico } from "next/font/google";
 import { WorkGrid } from "@/components/marketing/underscore-work-grid";
 import { RotatingBadge } from "@/components/marketing/underscore-rotating-badge";
-import answersDms from "@/images/Answers Dms.jpeg";
-import takeOrders from "@/images/Take Orders.jpeg";
-import sellProduct from "@/images/Sell Product.jpeg";
+import { AvatarSwap } from "@/components/marketing/avatar-swap";
+import { Typewriter } from "@/components/marketing/typewriter";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -94,24 +93,10 @@ export default function LandingPage() {
           Tagly is an{" "}
           <br className="hidden lg:block" />
           <span className="inline-flex items-center rounded-full bg-[#C9B8F7] px-[0.26em] pb-[0.06em] text-[#3B1E8A]">
-            AI sales agent
+            <Typewriter text="AI sales agent" />
           </span>{" "}
           <br className="hidden lg:block" />
-          that talks to your customers,{" "}
-          <span className="ml-2 inline-flex -space-x-3 align-middle sm:-space-x-4">
-            {[
-              { src: answersDms, alt: "Seller replying to WhatsApp messages" },
-              { src: takeOrders, alt: "Seller taking an order" },
-              { src: sellProduct, alt: "Seller at the counter" },
-            ].map((avatar) => (
-              <span
-                key={avatar.alt}
-                className="relative inline-block h-8 w-8 overflow-hidden rounded-full ring-[3px] ring-[#F6F2E9] sm:h-11 sm:w-11 lg:h-16 lg:w-16"
-              >
-                <Image src={avatar.src} alt={avatar.alt} fill sizes="64px" className="object-cover" />
-              </span>
-            ))}
-          </span>
+          that talks to your customers, <AvatarSwap />
           <br className="hidden lg:block" />
           takes their orders,{" "}
           <span className="ml-2 inline-flex items-center gap-1.5 rounded-full bg-[#F7D95C] px-3 py-2 align-middle sm:gap-2 sm:px-4 lg:px-5">
