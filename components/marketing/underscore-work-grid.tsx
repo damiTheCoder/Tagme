@@ -1,7 +1,11 @@
 "use client";
 
 import Image, { type StaticImageData } from "next/image";
+import QRCode from "react-qr-code";
 import { useState } from "react";
+import { WhatsAppIcon } from "@/components/marketing/social-icons";
+import connectWhatsApp from "@/images/Connect WhatsApp.jpeg";
+import freeToStart from "@/images/Free to Start.jpeg";
 import answersDms from "@/images/Answers Dms.jpeg";
 import collectPayments from "@/images/Collect Payments.jpeg";
 import sellProduct from "@/images/Sell Product.jpeg";
@@ -15,20 +19,21 @@ type Card = {
   title: string;
   category: Category;
   tone: string;
-  ratio: "portrait" | "square" | "landscape";
+  ratio: "portrait" | "square" | "landscape" | "wide";
   art: "chat" | "catalog" | "pay" | "orders" | "credit" | "link" | "pricing" | "replies";
   image?: StaticImageData;
+  overlay?: "whatsapp";
 };
 
 const CARDS: Card[] = [
-  { id: "connect", title: "Connect your WhatsApp", category: "How it works", tone: "#F7C9AE", ratio: "portrait", art: "chat" },
+  { id: "connect", title: "Connect your WhatsApp", category: "How it works", tone: "#F7C9AE", ratio: "portrait", art: "chat", image: connectWhatsApp, overlay: "whatsapp" },
   { id: "catalog", title: "Upload your catalog", category: "How it works", tone: "#C9DCF7", ratio: "portrait", art: "catalog", image: sellProduct },
   { id: "link", title: "Share your link", category: "How it works", tone: "#F6DCC8", ratio: "landscape", art: "link" },
   { id: "pay", title: "Get paid in the chat", category: "Features", tone: "#E3DBF6", ratio: "portrait", art: "pay", image: collectPayments },
   { id: "orders", title: "Approve every order", category: "Features", tone: "#CFE8D6", ratio: "landscape", art: "orders", image: takeOrders },
   { id: "credit", title: "Build a credit record", category: "Features", tone: "#E9EEC4", ratio: "portrait", art: "credit", image: grow },
   { id: "replies", title: "Replies in seconds, 24/7", category: "Features", tone: "#F8D2DC", ratio: "landscape", art: "replies", image: answersDms },
-  { id: "pricing", title: "Free to start", category: "Pricing", tone: "#DDE6F0", ratio: "square", art: "pricing" },
+  { id: "pricing", title: "Free to start", category: "Pricing", tone: "#DDE6F0", ratio: "wide", art: "pricing", image: freeToStart },
 ];
 
 const FILTERS = ["Everything", "How it works", "Features", "Pricing"] as const;
@@ -37,6 +42,7 @@ const ratioClass: Record<Card["ratio"], string> = {
   portrait: "aspect-[3/4]",
   square: "aspect-square",
   landscape: "aspect-[4/3]",
+  wide: "aspect-[16/9]",
 };
 
 function Art({ art }: { art: Card["art"] }) {
@@ -163,10 +169,14 @@ function Art({ art }: { art: Card["art"] }) {
           <span className="h-4 w-4 rounded-full bg-[#0C0C0C]" />
           <span className="text-[7px] font-medium">usetagly.link/amaka</span>
         </div>
-        <div className="grid grid-cols-4 gap-1 rounded-lg bg-white p-2">
-          {Array.from({ length: 16 }).map((_, i) => (
-            <span key={i} className={`h-2.5 w-2.5 rounded-[1px] ${i % 3 === 0 ? "bg-[#0C0C0C]" : "bg-[#E6E6E8]"}`} />
-          ))}
+        <div className="rounded-xl bg-white p-2 shadow-[0_12px_22px_-16px_rgba(0,0,0,0.4)]">
+          <QRCode
+            value="https://www.usetagly.link/amakas-closet"
+            size={96}
+            bgColor="#FFFFFF"
+            fgColor="#0C0C0C"
+            level="M"
+          />
         </div>
       </div>
     );
@@ -255,6 +265,14 @@ export function WorkGrid() {
                   />
                 ) : (
                   <Art art={card.art} />
+                )}
+                {card.overlay === "whatsapp" && (
+                  <span
+                    className="absolute flex aspect-square items-center justify-center rounded-full bg-[#25D366]"
+                    style={{ left: "18.3%", top: "43.4%", width: "13%" }}
+                  >
+                    <WhatsAppIcon className="h-[55%] w-[55%] [&_path]:fill-white" />
+                  </span>
                 )}
               </div>
             </div>
