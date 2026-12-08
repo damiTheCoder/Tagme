@@ -4,6 +4,9 @@ import Link from "next/link";
 import { Inter, Pacifico } from "next/font/google";
 import { WorkGrid } from "@/components/marketing/underscore-work-grid";
 import { RotatingBadge } from "@/components/marketing/underscore-rotating-badge";
+import answersDms from "@/images/Answers Dms.jpeg";
+import takeOrders from "@/images/Take Orders.jpeg";
+import sellProduct from "@/images/Sell Product.jpeg";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -48,9 +51,9 @@ const sellerLogos = [
 
 export default function LandingPage() {
   return (
-    <div className={`${inter.variable} min-h-screen bg-white font-[family-name:var(--font-inter)] text-[#0C0C0C] antialiased`}>
+    <div className={`${inter.variable} min-h-screen bg-[#F6F2E9] font-[family-name:var(--font-inter)] text-[#0C0C0C] antialiased`}>
       {/* ---------------- Nav ---------------- */}
-      <header className="border-b border-[#E6E6E8]">
+      <header className="border-b border-[#E3DCCD]">
         <div className="mx-auto flex h-14 w-full max-w-[1240px] items-center justify-between px-5 sm:px-8">
           <Link href="/" aria-label="Tagly home" className="flex items-center">
             <Image src="/tagly.png" alt="Tagly" width={520} height={241} priority className="h-auto w-[82px]" />
@@ -87,9 +90,37 @@ export default function LandingPage() {
           </span>
         </p>
 
-        <h1 className="mt-8 max-w-[900px] text-balance text-[24px] font-semibold leading-[1.2] tracking-[-0.03em] sm:text-[32px] lg:text-[40px]">
-          <span className="rounded-[10px] bg-[#EDE9FE] px-2 py-0.5">Tagly</span> is an AI sales agent
-          that talks to your customers, takes their orders, and processes their payments instantly.
+        <h1 className="mt-10 max-w-[1120px] text-[30px] font-medium leading-[1.08] tracking-[-0.04em] sm:text-[44px] lg:text-[62px]">
+          Tagly is an{" "}
+          <br className="hidden lg:block" />
+          <span className="inline-flex items-center rounded-full bg-[#C9B8F7] px-[0.26em] pb-[0.06em] text-[#3B1E8A]">
+            AI sales agent
+          </span>{" "}
+          <br className="hidden lg:block" />
+          that talks to your customers,{" "}
+          <span className="ml-2 inline-flex -space-x-3 align-middle sm:-space-x-4">
+            {[
+              { src: answersDms, alt: "Seller replying to WhatsApp messages" },
+              { src: takeOrders, alt: "Seller taking an order" },
+              { src: sellProduct, alt: "Seller at the counter" },
+            ].map((avatar) => (
+              <span
+                key={avatar.alt}
+                className="relative inline-block h-8 w-8 overflow-hidden rounded-full ring-[3px] ring-[#F6F2E9] sm:h-11 sm:w-11 lg:h-16 lg:w-16"
+              >
+                <Image src={avatar.src} alt={avatar.alt} fill sizes="64px" className="object-cover" />
+              </span>
+            ))}
+          </span>
+          <br className="hidden lg:block" />
+          takes their orders,{" "}
+          <span className="ml-2 inline-flex items-center gap-1.5 rounded-full bg-[#F7D95C] px-3 py-2 align-middle sm:gap-2 sm:px-4 lg:px-5">
+            <span className="h-2 w-2 rounded-full bg-[#0C0C0C] sm:h-3 sm:w-3" />
+            <span className="h-2 w-2 rounded-full bg-[#B59A2E] sm:h-3 sm:w-3" />
+            <span className="h-2 w-2 rounded-full bg-[#D8C36B] sm:h-3 sm:w-3" />
+          </span>
+          <br className="hidden lg:block" />
+          and processes payments instantly.
         </h1>
 
         <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px]">
@@ -110,7 +141,7 @@ export default function LandingPage() {
           </a>
         </div>
 
-        <div className="relative mt-12 overflow-hidden border-t border-[#E6E6E8] pt-6">
+        <div className="relative mt-12 overflow-hidden border-t border-[#E3DCCD] pt-6">
           <div className="flex w-max animate-tagly-marquee motion-reduce:animate-none">
             {[0, 1].map((group) => (
               <div key={group} className="flex shrink-0 items-center gap-10 pr-10" aria-hidden={group === 1}>
@@ -129,8 +160,10 @@ export default function LandingPage() {
       </section>
 
       {/* ---------------- Work grid ---------------- */}
-      <section id="work" className="mx-auto w-full max-w-[1240px] scroll-mt-16 px-5 pb-24 sm:px-8">
-        <WorkGrid />
+      <section id="work" className="scroll-mt-16 bg-white py-16 sm:py-20">
+        <div className="mx-auto w-full max-w-[1240px] px-5 sm:px-8">
+          <WorkGrid />
+        </div>
       </section>
 
       {/* ---------------- Footer ---------------- */}
