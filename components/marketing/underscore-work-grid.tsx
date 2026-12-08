@@ -1,6 +1,12 @@
 "use client";
 
+import Image, { type StaticImageData } from "next/image";
 import { useState } from "react";
+import answersDms from "@/images/Answers Dms.jpeg";
+import collectPayments from "@/images/Collect Payments.jpeg";
+import sellProduct from "@/images/Sell Product.jpeg";
+import takeOrders from "@/images/Take Orders.jpeg";
+import grow from "@/images/Grow.jpeg";
 
 type Category = "How it works" | "Features" | "Pricing";
 
@@ -11,16 +17,17 @@ type Card = {
   tone: string;
   ratio: "portrait" | "square" | "landscape";
   art: "chat" | "catalog" | "pay" | "orders" | "credit" | "link" | "pricing" | "replies";
+  image?: StaticImageData;
 };
 
 const CARDS: Card[] = [
   { id: "connect", title: "Connect your WhatsApp", category: "How it works", tone: "#F7C9AE", ratio: "portrait", art: "chat" },
-  { id: "catalog", title: "Upload your catalog", category: "How it works", tone: "#C9DCF7", ratio: "square", art: "catalog" },
+  { id: "catalog", title: "Upload your catalog", category: "How it works", tone: "#C9DCF7", ratio: "portrait", art: "catalog", image: sellProduct },
   { id: "link", title: "Share your link", category: "How it works", tone: "#F6DCC8", ratio: "landscape", art: "link" },
-  { id: "pay", title: "Get paid in the chat", category: "Features", tone: "#E3DBF6", ratio: "portrait", art: "pay" },
-  { id: "orders", title: "Approve every order", category: "Features", tone: "#CFE8D6", ratio: "square", art: "orders" },
-  { id: "credit", title: "Build a credit record", category: "Features", tone: "#E9EEC4", ratio: "landscape", art: "credit" },
-  { id: "replies", title: "Replies in seconds, 24/7", category: "Features", tone: "#F8D2DC", ratio: "portrait", art: "replies" },
+  { id: "pay", title: "Get paid in the chat", category: "Features", tone: "#E3DBF6", ratio: "portrait", art: "pay", image: collectPayments },
+  { id: "orders", title: "Approve every order", category: "Features", tone: "#CFE8D6", ratio: "landscape", art: "orders", image: takeOrders },
+  { id: "credit", title: "Build a credit record", category: "Features", tone: "#E9EEC4", ratio: "portrait", art: "credit", image: grow },
+  { id: "replies", title: "Replies in seconds, 24/7", category: "Features", tone: "#F8D2DC", ratio: "landscape", art: "replies", image: answersDms },
   { id: "pricing", title: "Free to start", category: "Pricing", tone: "#DDE6F0", ratio: "square", art: "pricing" },
 ];
 
@@ -238,7 +245,17 @@ export function WorkGrid() {
               style={{ backgroundColor: card.tone }}
             >
               <div className="absolute inset-0 transition-transform duration-500 group-hover:scale-[1.02]">
-                <Art art={card.art} />
+                {card.image ? (
+                  <Image
+                    src={card.image}
+                    alt={card.title}
+                    fill
+                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                    className="object-cover"
+                  />
+                ) : (
+                  <Art art={card.art} />
+                )}
               </div>
             </div>
             <div className="mt-2.5 flex items-baseline justify-between gap-3">

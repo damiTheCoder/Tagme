@@ -1,13 +1,19 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
-import { Inter } from "next/font/google";
-import { LiveClock } from "@/components/marketing/underscore-live-clock";
+import { Inter, Pacifico } from "next/font/google";
 import { WorkGrid } from "@/components/marketing/underscore-work-grid";
 import { RotatingBadge } from "@/components/marketing/underscore-rotating-badge";
 
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
+  display: "swap",
+});
+
+const pacifico = Pacifico({
+  subsets: ["latin"],
+  weight: "400",
   display: "swap",
 });
 
@@ -46,10 +52,8 @@ export default function LandingPage() {
       {/* ---------------- Nav ---------------- */}
       <header className="border-b border-[#E6E6E8]">
         <div className="mx-auto flex h-14 w-full max-w-[1240px] items-center justify-between px-5 sm:px-8">
-          <Link href="/" aria-label="Tagly home" className="flex items-center gap-2">
-            <span className="relative flex h-[13px] w-[13px] items-center justify-center rounded-full bg-[#0C0C0C]">
-              <span className="absolute right-0 top-0 h-[5px] w-[5px] rounded-full bg-white" />
-            </span>
+          <Link href="/" aria-label="Tagly home" className="flex items-center">
+            <Image src="/tagly.png" alt="Tagly" width={520} height={241} priority className="h-auto w-[82px]" />
           </Link>
 
           <nav className="hidden items-center gap-7 text-[12px] md:flex">
@@ -64,9 +68,12 @@ export default function LandingPage() {
             ))}
           </nav>
 
-          <p className="text-[11px] text-[#8E8E8E]">
-            <LiveClock withDate />
-          </p>
+          <Link
+            href={SIGNUP}
+            className="text-[12px] font-medium text-[#0C0C0C] underline-offset-4 transition-colors hover:text-[#FF4F1A] hover:underline"
+          >
+            Get started
+          </Link>
         </div>
       </header>
 
@@ -80,11 +87,9 @@ export default function LandingPage() {
           </span>
         </p>
 
-        <h1 className="mt-8 max-w-[1080px] text-balance text-[34px] font-semibold leading-[1.08] tracking-[-0.035em] sm:text-[46px] lg:text-[60px]">
-          Tagly turns your WhatsApp into a store that sells.{" "}
-          <span className="text-[#8E8E8E]">
-            It’s <LiveClock /> in Lagos, so your shop is probably still open.
-          </span>
+        <h1 className="mt-8 max-w-[900px] text-balance text-[24px] font-semibold leading-[1.2] tracking-[-0.03em] sm:text-[32px] lg:text-[40px]">
+          <span className="rounded-[10px] bg-[#EDE9FE] px-2 py-0.5">Tagly</span> is an AI sales agent
+          that talks to your customers, takes their orders, and processes their payments instantly.
         </h1>
 
         <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px]">
@@ -105,12 +110,21 @@ export default function LandingPage() {
           </a>
         </div>
 
-        <div className="mt-12 flex flex-wrap items-center gap-x-8 gap-y-3 border-t border-[#E6E6E8] pt-6">
-          {sellerLogos.map((name) => (
-            <span key={name} className="text-[12px] font-medium tracking-[-0.01em] text-[#8E8E8E]">
-              {name}
-            </span>
-          ))}
+        <div className="relative mt-12 overflow-hidden border-t border-[#E6E6E8] pt-6">
+          <div className="flex w-max animate-tagly-marquee motion-reduce:animate-none">
+            {[0, 1].map((group) => (
+              <div key={group} className="flex shrink-0 items-center gap-10 pr-10" aria-hidden={group === 1}>
+                {sellerLogos.map((name) => (
+                  <span
+                    key={name}
+                    className={`${pacifico.className} whitespace-nowrap text-[18px] text-[#8E8E8E] sm:text-[21px]`}
+                  >
+                    {name}
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 

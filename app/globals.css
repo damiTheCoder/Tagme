@@ -333,3 +333,23 @@
     transition: none;
   }
 }
+
+/* Seller marquee on the landing page */
+@keyframes tagly-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-tagly-marquee {
+  animation: tagly-marquee 32s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-tagly-marquee {
+    animation: none;
+  }
+}
