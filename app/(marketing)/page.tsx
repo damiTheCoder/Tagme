@@ -53,7 +53,7 @@ export default function LandingPage() {
   return (
     <div className={`${inter.variable} min-h-screen bg-[#F6F2E9] font-[family-name:var(--font-inter)] text-[#0C0C0C] antialiased`}>
       {/* ---------------- Nav ---------------- */}
-      <header className="border-b border-[#E3DCCD]">
+      <header>
         <div className="mx-auto flex h-14 w-full max-w-[1240px] items-center justify-between px-5 sm:px-8">
           <Link href="/" aria-label="Tagly home" className="flex items-center">
             <Image src="/tagly.png" alt="Tagly" width={520} height={241} priority className="h-auto w-[82px]" />
@@ -73,7 +73,7 @@ export default function LandingPage() {
 
           <Link
             href={SIGNUP}
-            className="text-[12px] font-medium text-[#0C0C0C] underline-offset-4 transition-colors hover:text-[#FF4F1A] hover:underline"
+            className="inline-flex h-9 items-center rounded-full bg-white px-4 text-[12px] font-medium text-[#0C0C0C] shadow-[0_1px_2px_rgba(12,12,12,0.08)] transition-colors hover:text-[#FF4F1A]"
           >
             Get started
           </Link>
@@ -160,8 +160,9 @@ export default function LandingPage() {
       </section>
 
       {/* ---------------- Work grid ---------------- */}
-      <section id="work" className="scroll-mt-16 bg-white py-16 sm:py-20">
-        <div className="mx-auto w-full max-w-[1240px] px-5 sm:px-8">
+      <section id="work" className="scroll-mt-16 bg-white">
+        <div aria-hidden className="h-24 w-full bg-gradient-to-b from-[#F6F2E9] to-white sm:h-32" />
+        <div className="mx-auto w-full max-w-[1240px] px-5 pb-20 pt-8 sm:px-8 sm:pb-24 sm:pt-10">
           <WorkGrid />
         </div>
       </section>
