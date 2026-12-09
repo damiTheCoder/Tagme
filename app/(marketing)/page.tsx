@@ -28,7 +28,7 @@ export const metadata: Metadata = {
 
 const SIGNUP = "/signup";
 const LOGIN = "/login";
-const SUPPORT = "mailto:support@usetagly.link";
+const SUPPORT = "mailto:send@usetagly.link";
 
 const links = [
   { label: "Product", href: "#work" },
@@ -116,7 +116,7 @@ export default function LandingPage() {
 
         <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px]">
           <a href={SUPPORT} className="text-[#0C0C0C] underline-offset-4 hover:underline">
-            support@usetagly.link
+            send@usetagly.link
           </a>
           <Link href={SIGNUP} className="text-[#0C0C0C] underline-offset-4 hover:underline">
             Get started
@@ -174,7 +174,7 @@ export default function LandingPage() {
 
             <div className="flex flex-col gap-2 text-[13px]">
               <a href={SUPPORT} className="hover:text-[#8E8E8E]">
-                support@usetagly.link
+                send@usetagly.link
               </a>
               <Link href={SIGNUP} className="hover:text-[#8E8E8E]">
                 Get started

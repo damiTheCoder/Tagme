@@ -215,7 +215,7 @@ export default function TermsOfServicePage() {
       <h2>14. Contact</h2>
       <p>
         Questions about these Terms? Email{" "}
-        <a href="mailto:support@usetagly.link">support@usetagly.link</a>.
+        <a href="mailto:send@usetagly.link">send@usetagly.link</a>.
       </p>
     </LegalShell>
   );

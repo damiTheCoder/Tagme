@@ -60,8 +60,8 @@ export function LegalShell({ title, updated, children }: Props) {
             <Link href="/terms" className="hover:text-[#0866FF]">
               Terms of Service
             </Link>
-            <a href="mailto:support@usetagly.link" className="hover:text-[#0866FF]">
-              support@usetagly.link
+            <a href="mailto:send@usetagly.link" className="hover:text-[#0866FF]">
+              send@usetagly.link
             </a>
           </nav>
         </div>

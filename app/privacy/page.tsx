@@ -204,8 +204,8 @@ export default function PrivacyPolicyPage() {
         </li>
         <li>
           Email{" "}
-          <a href="mailto:support@usetagly.link?subject=Data%20deletion%20request">
-            support@usetagly.link
+          <a href="mailto:send@usetagly.link?subject=Data%20deletion%20request">
+            send@usetagly.link
           </a>{" "}
           from the address associated with your account and ask for full deletion. We
           will confirm once your account, connections, catalog, and conversation data
@@ -244,7 +244,7 @@ export default function PrivacyPolicyPage() {
         Depending on where you live, you may have the right to access, correct,
         export, restrict, or delete the personal information we hold about you, and to
         object to certain processing. To exercise any of these rights, email{" "}
-        <a href="mailto:support@usetagly.link">support@usetagly.link</a>. We may need
+        <a href="mailto:send@usetagly.link">send@usetagly.link</a>. We may need
         to verify your identity before acting on a request, and we will respond within
         the timeframe required by applicable law.
       </p>
@@ -261,7 +261,7 @@ export default function PrivacyPolicyPage() {
       <h2 id="contact">13. Contact us</h2>
       <p>
         Questions about this policy or your data? Email{" "}
-        <a href="mailto:support@usetagly.link">support@usetagly.link</a> and we will
+        <a href="mailto:send@usetagly.link">send@usetagly.link</a> and we will
         get back to you.
       </p>
     </LegalShell>
