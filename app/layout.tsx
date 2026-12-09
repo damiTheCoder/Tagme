@@ -35,7 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <meta name="facebook-domain-verification" content="yjtih1tp3rh8nshv99serdmvl1xbyy" />
+        <meta name="facebook-domain-verification" content="b1mgae8wy98i6t32scvtb7qz7sk35x" />
       </head>
       <body>
         <ThemeProvider>
