@@ -6,6 +6,7 @@ import { useState } from "react";
 import { WhatsAppIcon } from "@/components/marketing/social-icons";
 import connectWhatsApp from "@/images/Connect WhatsApp.jpeg";
 import freeToStart from "@/images/Free to Start.jpeg";
+import shareYourLink from "@/images/Share Your Link.png";
 import answersDms from "@/images/Answers Dms.jpeg";
 import collectPayments from "@/images/Collect Payments.jpeg";
 import sellProduct from "@/images/Sell Product.jpeg";
@@ -28,7 +29,7 @@ type Card = {
 const CARDS: Card[] = [
   { id: "connect", title: "Connect your WhatsApp", category: "How it works", tone: "#F7C9AE", ratio: "portrait", art: "chat", image: connectWhatsApp, overlay: "whatsapp" },
   { id: "catalog", title: "Upload your catalog", category: "How it works", tone: "#C9DCF7", ratio: "portrait", art: "catalog", image: sellProduct },
-  { id: "link", title: "Share your link", category: "How it works", tone: "#F6DCC8", ratio: "landscape", art: "link" },
+  { id: "link", title: "Share your link", category: "How it works", tone: "#F6DCC8", ratio: "wide", art: "link", image: shareYourLink },
   { id: "pay", title: "Get paid in the chat", category: "Features", tone: "#E3DBF6", ratio: "portrait", art: "pay", image: collectPayments },
   { id: "orders", title: "Approve every order", category: "Features", tone: "#CFE8D6", ratio: "landscape", art: "orders", image: takeOrders },
   { id: "credit", title: "Build a credit record", category: "Features", tone: "#E9EEC4", ratio: "portrait", art: "credit", image: grow },
