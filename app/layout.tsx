@@ -7,6 +7,11 @@ export const metadata: Metadata = {
   title: "Tagly | Sell with an AI Agent",
   description:
     "Tagly is an AI agent that handles your customer chats, takes orders, and processes payments automatically.",
+  verification: {
+    other: {
+      "facebook-domain-verification": "yjtih1tp3rh8nshv99serdmvl1xbyy",
+    },
+  },
   openGraph: {
     title: "Tagly | Sell with an AI Agent",
     description: "Tagly is an AI agent that handles your customer chats, takes orders, and processes payments automatically.",
