@@ -195,7 +195,10 @@ export default function LandingPage() {
           </div>
 
           <div className="mt-16 flex flex-col gap-3 border-t border-[#2A2A2A] pt-6 text-[11px] text-[#8E8E8E] sm:flex-row sm:items-center sm:justify-between">
-            <p>© {new Date().getFullYear()} Tagly. Made on purpose.</p>
+            <div className="space-y-1">
+              <p>Tagly is operated by Tagly Software Services.</p>
+              <p>© {new Date().getFullYear()} Tagly. Made on purpose.</p>
+            </div>
             <div className="flex items-center gap-5">
               <Link href="/privacy" className="hover:text-white">
                 Privacy

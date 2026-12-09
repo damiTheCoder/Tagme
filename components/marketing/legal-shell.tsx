@@ -49,7 +49,10 @@ export function LegalShell({ title, updated, children }: Props) {
 
       <footer className="border-t border-zinc-100">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-6 py-8 text-sm text-zinc-500 sm:flex-row sm:items-center sm:justify-between">
-          <p>© {year} Tagly. All rights reserved.</p>
+          <div className="space-y-1">
+            <p>Tagly is operated by Tagly Software Services.</p>
+            <p>© {year} Tagly. All rights reserved.</p>
+          </div>
           <nav className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Link href="/privacy" className="hover:text-[#0866FF]">
               Privacy Policy
