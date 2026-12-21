@@ -22,7 +22,7 @@ const pacifico = Pacifico({
 export const metadata: Metadata = {
   title: "Tagly — The AI sales agent for WhatsApp",
   description:
-    "Tagly turns your WhatsApp into a store that sells: instant replies, a catalog in the chat, payments and a credit-ready sales record. Free to start.",
+    "Tagly turns your WhatsApp into a store that sells: instant replies, a catalog in the chat, payments and a credit-ready sales record. Tagly is operated by Tagly Software Services. Free to start.",
   alternates: { canonical: "/" },
 };
 
@@ -34,6 +34,7 @@ const links = [
   { label: "Product", href: "#work" },
   { label: "How it works", href: "#work" },
   { label: "Pricing", href: "#work" },
+  { label: "About", href: "/about" },
   { label: "Contact", href: SUPPORT },
 ];
 
@@ -113,6 +114,11 @@ export default function LandingPage() {
           <br className="hidden lg:block" />
           and processes payments instantly.
         </h1>
+
+        <p className="mt-6 max-w-[680px] text-[13px] leading-relaxed text-[#5C5C5C]">
+          Tagly is an AI commerce platform operated by{" "}
+          <strong className="font-semibold text-[#0C0C0C]">Tagly Software Services</strong>.
+        </p>
 
         <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px]">
           <a href={SUPPORT} className="text-[#0C0C0C] underline-offset-4 hover:underline">
@@ -196,7 +202,10 @@ export default function LandingPage() {
 
           <div className="mt-16 flex flex-col gap-3 border-t border-[#2A2A2A] pt-6 text-[11px] text-[#8E8E8E] sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1">
-              <p>Tagly is operated by Tagly Software Services.</p>
+              <p>
+                Tagly is operated by{" "}
+                <strong className="font-semibold text-white">Tagly Software Services</strong>.
+              </p>
               <p>© {new Date().getFullYear()} Tagly. Made on purpose.</p>
             </div>
             <div className="flex items-center gap-5">

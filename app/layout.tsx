@@ -3,14 +3,37 @@ import { Toaster } from "sonner";
 import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
 
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://www.usetagly.link";
+
+const SITE_DESCRIPTION =
+  "Tagly is an AI sales agent for WhatsApp, Instagram, and voice, operated by Tagly Software Services. It handles customer chats, takes orders, and processes payments automatically.";
+
+const organizationSchema = {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  name: "Tagly Software Services",
+  legalName: "Tagly Software Services",
+  alternateName: "Tagly",
+  url: APP_URL,
+  email: "support@usetagly.link",
+  description: "AI sales agent for WhatsApp, Instagram, and voice.",
+  address: {
+    "@type": "PostalAddress",
+    streetAddress: "17 Niyi Ogunleye Street, Ojota",
+    addressLocality: "Lagos",
+    addressRegion: "Lagos",
+    postalCode: "105102",
+    addressCountry: "NG",
+  },
+};
+
 export const metadata: Metadata = {
   title: "Tagly | Sell with an AI Agent",
-  description:
-    "Tagly is an AI agent that handles your customer chats, takes orders, and processes payments automatically.",
+  description: SITE_DESCRIPTION,
   openGraph: {
     title: "Tagly | Sell with an AI Agent",
-    description: "Tagly is an AI agent that handles your customer chats, takes orders, and processes payments automatically.",
-    url: process.env.NEXT_PUBLIC_APP_URL || "https://www.usetagly.link",
+    description: SITE_DESCRIPTION,
+    url: APP_URL,
     siteName: "Tagly",
     images: [
       {
@@ -26,7 +49,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Tagly | Sell with an AI Agent",
-    description: "Tagly is an AI agent that handles your customer chats, takes orders, and processes payments automatically.",
+    description: SITE_DESCRIPTION,
     images: ["/URL.png"],
   },
 };
@@ -36,6 +59,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <head>
         <meta name="facebook-domain-verification" content="b1mgae8wy98i6t32scvtb7qz7sk35x" />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema) }}
+        />
       </head>
       <body>
         <ThemeProvider>
