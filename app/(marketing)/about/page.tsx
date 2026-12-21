@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://www.usetagly.link";
-const SUPPORT_EMAIL = "support@usetagly.link";
+const CONTACT_EMAIL = "send@usetagly.link";
 const LEGAL_NAME = "Tagly Software Services";
 const REGISTERED_ADDRESS =
   "17 Niyi Ogunleye Street, Ojota, Lagos, Kosofe, Lagos 105102, Nigeria";
@@ -105,10 +105,10 @@ export default function AboutPage() {
               </dt>
               <dd className="mt-2 text-[15px]">
                 <a
-                  href={`mailto:${SUPPORT_EMAIL}`}
+                  href={`mailto:${CONTACT_EMAIL}`}
                   className="underline underline-offset-4 hover:text-[#FF4F1A]"
                 >
-                  {SUPPORT_EMAIL}
+                  {CONTACT_EMAIL}
                 </a>
               </dd>
             </div>
@@ -148,10 +148,10 @@ export default function AboutPage() {
             <p className="mt-3 text-[14px] leading-relaxed text-[#5C5C5C]">
               Questions about Tagly, your account, or this website can be sent to{" "}
               <a
-                href={`mailto:${SUPPORT_EMAIL}`}
+                href={`mailto:${CONTACT_EMAIL}`}
                 className="text-[#0C0C0C] underline underline-offset-4 hover:text-[#FF4F1A]"
               >
-                {SUPPORT_EMAIL}
+                {CONTACT_EMAIL}
               </a>
               . We aim to reply within two business days.
             </p>
@@ -183,8 +183,8 @@ export default function AboutPage() {
               <Link href="/terms" className="hover:text-white">
                 Terms
               </Link>
-              <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-white">
-                {SUPPORT_EMAIL}
+              <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-white">
+                {CONTACT_EMAIL}
               </a>
             </nav>
           </div>

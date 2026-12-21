@@ -15,7 +15,7 @@ const organizationSchema = {
   legalName: "Tagly Software Services",
   alternateName: "Tagly",
   url: APP_URL,
-  email: "support@usetagly.link",
+  email: "send@usetagly.link",
   description: "AI sales agent for WhatsApp, Instagram, and voice.",
   address: {
     "@type": "PostalAddress",
