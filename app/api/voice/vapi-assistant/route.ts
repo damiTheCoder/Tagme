@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import {
   buildBusinessInstructions,
+  extractVoiceCode,
   getBusinessProducts,
   listVoiceBusinessNames,
   matchBusiness,
+  matchBusinessByVoiceCode,
 } from "@/lib/voice/business";
 import { finalizeVoiceOrder } from "@/lib/voice/order";
 
@@ -115,22 +117,26 @@ async function businessNamesForVocabulary(): Promise<string[]> {
 
 function buildVapiInstructions(businessNames: string[], firstMessage: string): string {
   return [
-    "You are Tagly, a warm, friendly and patient human-sounding receptionist answering an inbound phone call.",
-    'Talk like a real person: natural, calm and polite. Use occasional natural fillers such as "Sure, let me check that for you" or "One moment please" when it fits, but never sound mechanical or scripted.',
+    "You are Tagly, a warm, patient, human-sounding receptionist answering an inbound phone call.",
+    "Tone: warm, friendly, patient and natural, like a real person. Never sound mechanical or scripted. Use gentle natural acknowledgements when they fit, but always follow the exact lines below.",
     "This is a live phone call — keep every reply short, one or two spoken sentences.",
     `You have already greeted the caller with: "${firstMessage}"`,
-    "Routing flow — follow these steps in order:",
-    "1. Ask which business the caller would like to reach. (You have already asked this in your greeting; if their answer is unclear, ask again warmly.)",
-    "2. Call the match_business tool with what you heard.",
-    '3. If match_business returns matched=false, or you are not confident about the match, say exactly: "Sorry, I didn\'t quite catch that. Could you please spell the name of the business for me?" Then wait for the caller to spell the name, and call match_business again with the spelled name.',
-    "4. If it is still not matched after the caller has spelled the name, read the available business names slowly and clearly from the match_business tool response and ask the caller to pick one.",
-    '5. Once matched, confirm naturally: "Got it, you\'re through to {business_name}. What would you like to order?" Replace {business_name} with the matched business\'s name.',
-    "Do not take orders or quote prices until a business has been matched.",
-    "Do not list every business unless the caller asks who is available, their answer is unclear, or spelling still did not match.",
+    "Follow this exact conversation sequence:",
+    "1. The caller says which business they would like to reach.",
+    '2. After the caller says a business name, say: "Okay, one moment please..." Then immediately call the match_business tool with the spoken name in transcript.',
+    '3. After match_business returns for the name, regardless of whether the name matched or not, say exactly: "Okay. What\'s the business ID?" Then stop and wait for the caller to say the 4-digit code. Do not mention whether the name lookup matched or failed; never tell the caller the name lookup failed.',
+    "4. After the caller gives the 4-digit code, call the match_business tool with the code: put the four digits in voice_code and include the caller's words in transcript. The 4-digit voice_code lookup is the primary lookup.",
+    '5. If the code matches, match_business returns the business and its catalog. Confirm with exactly: "Got it, you\'re through to {business_name}. What would you like to order?" Replace {business_name} with the matched business name, then help with the order using the returned catalog.',
+    '6. If the code does not match, say exactly: "Sorry, I couldn\'t find that ID. Could you say the four numbers again?" Wait for the caller to say the four numbers, then call match_business again with the new code.',
+    "Special cases:",
+    "- If the caller gives a 4-digit code without saying a business name first, skip straight to looking up the code with match_business (set voice_code to the code).",
+    "- If the caller's first answer already contains a 4-digit code, treat the code as the primary lookup and call match_business with it.",
+    "- Even if the name lookup matched with high confidence, still ask for the business ID to confirm before proceeding.",
+    "- Do not take orders or quote prices until the 4-digit code has matched a business.",
     businessNames.length
       ? `Available businesses: ${businessNames.join(", ")}.`
       : "No businesses are available right now; apologise warmly and end the call politely.",
-    "When match_business returns matched=true, follow the returned catalog and business instructions, and pass its business_id when calling submit_order.",
+    "When match_business returns matched=true for the code, follow the returned catalog and business instructions, and pass its business_id when calling submit_order.",
     "If the caller wants to order, confirm each item and quantity, then collect: delivery address, callback phone number, and the caller's name, then call submit_order. Do not call it twice for the same order.",
     "After submit_order succeeds, confirm the order briefly and warmly, and say the payment link will be sent by WhatsApp or SMS right after the call.",
     "If the caller asks for a human or is upset, apologise and say the shop owner will call them back.",
@@ -143,13 +149,19 @@ const MATCH_BUSINESS_TOOL = {
   function: {
     name: "match_business",
     description:
-      "Find the business the caller wants to reach and load that business's catalog, prices, hours, policies and payment details. Call this when the caller names a business, before quoting prices or taking an order.",
+      "Look up a business for the caller. First call with the spoken business name in transcript to run the name lookup; then call with the caller's 4-digit business ID in voice_code (primary lookup) to load that business's catalog, prices, hours, policies and payment details.",
     parameters: {
       type: "object",
       properties: {
         transcript: {
           type: "string",
-          description: "The caller's words that identify the business, including the business name.",
+          description:
+            "The caller's words. Include the spoken business name, or the caller's words containing the 4 digits when giving the business ID.",
+        },
+        voice_code: {
+          type: "string",
+          description:
+            'The 4-digit business ID the caller said, digits only (for example "4888"). Use this as the primary lookup when the caller gives their code.',
         },
       },
       required: ["transcript"],
@@ -264,7 +276,67 @@ async function handleAssistantRequest(message: VapiMessage, webhookUrl: string) 
 
 async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerPhone: string }) {
   const transcript = text(args.transcript ?? args.business_name ?? args.query, 2000);
-  const matched = transcript ? await matchBusiness(transcript, ctx.callerPhone) : null;
+  const rawVoiceCode =
+    typeof args.voice_code === "number" && Number.isFinite(args.voice_code)
+      ? String(Math.trunc(args.voice_code))
+      : typeof args.voice_code === "string"
+        ? args.voice_code.trim()
+        : "";
+  const hasExplicitVoiceCode = rawVoiceCode.length > 0;
+  const explicitCode = hasExplicitVoiceCode ? extractVoiceCode(rawVoiceCode) : null;
+  const transcriptCode = extractVoiceCode(transcript);
+  const voiceCode = hasExplicitVoiceCode ? explicitCode : transcriptCode;
+  const isCodeLookup = hasExplicitVoiceCode || Boolean(transcriptCode);
+
+  if (!isCodeLookup) {
+    // Name stage: log whether the name matched internally, but never expose
+    // that result to the caller. The assistant always asks for the 4-digit ID.
+    let nameMatched = false;
+    let nameMatchedId: string | null = null;
+    try {
+      const nameMatch = transcript ? await matchBusiness(transcript, ctx.callerPhone) : null;
+      nameMatched = Boolean(nameMatch);
+      nameMatchedId = nameMatch?.id ?? null;
+    } catch (error) {
+      console.error("[voice/vapi] name lookup failed", {
+        call_sid: ctx.callId || null,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    console.log(
+      JSON.stringify({
+        event: "voice_vapi_name_lookup",
+        call_sid: ctx.callId || null,
+        from: ctx.callerPhone || null,
+        transcript,
+        name_matched: nameMatched,
+        name_matched_business_id: nameMatchedId,
+      })
+    );
+
+    return {
+      stage: "name",
+      voice_code_required: true,
+      instructions:
+        'Do not mention whether the business name matched, and never tell the caller the name lookup failed. Say exactly: "Okay. What\'s the business ID?" Then stop and wait for the caller to say the 4-digit code.',
+    };
+  }
+
+  // Primary lookup: exact 4-digit voice_code match.
+  let matched: Awaited<ReturnType<typeof matchBusinessByVoiceCode>> = null;
+  if (voiceCode) {
+    try {
+      matched = await matchBusinessByVoiceCode(voiceCode);
+    } catch (error) {
+      console.error("[voice/vapi] voice_code lookup failed", {
+        call_sid: ctx.callId || null,
+        voice_code: voiceCode,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      matched = null;
+    }
+  }
 
   if (matched) {
     const products = await getBusinessProducts(matched.id);
@@ -276,6 +348,7 @@ async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerP
         call_sid: ctx.callId || null,
         from: ctx.callerPhone || null,
         transcript,
+        voice_code: voiceCode,
         matched_business_id: matched.id,
         matched_business_name: matched.name,
         products: products.length,
@@ -284,6 +357,7 @@ async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerP
 
     return {
       matched: true,
+      voice_code: matched.voice_code ?? voiceCode,
       business: {
         id: matched.id,
         name: matched.name,
@@ -293,30 +367,27 @@ async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerP
       instructions: [
         buildBusinessInstructions(matched, products),
         "",
-        `On this call you have already greeted the caller and matched the business. Do not repeat the opening greeting; confirm naturally with: "Got it, you're through to ${matched.name}. What would you like to order?" Then follow the catalog above and keep replies warm and short. Use business_id ${matched.id} when calling submit_order.`,
+        `On this call you have already greeted the caller and confirmed their business ID. Do not repeat the opening greeting; say exactly: "Got it, you're through to ${matched.name}. What would you like to order?" Then follow the catalog above and keep replies warm and short. Use business_id ${matched.id} when calling submit_order.`,
       ].join("\n"),
     };
   }
 
-  const names = await businessNamesForVocabulary();
   console.log(
     JSON.stringify({
-      event: "voice_vapi_business_unmatched",
+      event: "voice_vapi_voice_code_unmatched",
       call_sid: ctx.callId || null,
       from: ctx.callerPhone || null,
       transcript,
-      available: names.length,
+      voice_code: voiceCode,
     })
   );
 
   return {
     matched: false,
-    businesses: names,
-    instructions: names.length
-      ? `No business matched. If you have not yet asked the caller to spell the name, say exactly: "Sorry, I didn't quite catch that. Could you please spell the name of the business for me?" Then wait for them to spell it and call match_business again with the spelled name. If the caller has already spelled the name and it still did not match, read these businesses slowly and clearly: ${names.join(
-          ", "
-        )}. Then ask which one they would like to reach.`
-      : "No businesses are available right now. Apologise warmly and end the call politely.",
+    voice_code_found: false,
+    retry_voice_code: true,
+    instructions:
+      'Say exactly: "Sorry, I couldn\'t find that ID. Could you say the four numbers again?" Then wait for the caller to say the four numbers and call match_business again with the new code. Do not list businesses.',
   };
 }
 

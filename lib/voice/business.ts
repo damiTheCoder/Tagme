@@ -4,6 +4,7 @@ export type VoiceBusiness = {
   id: string;
   name: string;
   slug: string;
+  voice_code: string | null;
   description: string | null;
   hours: string | null;
   policies: string | null;
@@ -25,7 +26,7 @@ export type VoiceProduct = {
 };
 
 const BUSINESS_COLUMNS =
-  "id, name, slug, description, hours, policies, currency, whatsapp_phone_number_id, whatsapp_access_token, whatsapp_connected, bank_name, bank_account_number, bank_code";
+  "id, name, slug, voice_code, description, hours, policies, currency, whatsapp_phone_number_id, whatsapp_access_token, whatsapp_connected, bank_name, bank_account_number, bank_code";
 
 let cache: { at: number; rows: VoiceBusiness[] } | null = null;
 const CACHE_TTL_MS = 30_000;
@@ -40,6 +41,76 @@ export function normalizeText(value: string): string {
 
 export function digitsOnly(value: string | null | undefined): string {
   return (value ?? "").replace(/\D/g, "");
+}
+
+const DIGIT_WORDS: Record<string, string> = {
+  zero: "0",
+  oh: "0",
+  o: "0",
+  one: "1",
+  won: "1",
+  two: "2",
+  to: "2",
+  too: "2",
+  three: "3",
+  four: "4",
+  for: "4",
+  five: "5",
+  six: "6",
+  seven: "7",
+  eight: "8",
+  ate: "8",
+  nine: "9",
+};
+
+function validVoiceCode(value: string): string | null {
+  return /^[1-9][0-9]{3}$/.test(value) ? value : null;
+}
+
+/** Normalizes an explicit 4-digit voice code argument. */
+export function normalizeVoiceCode(value: string | null | undefined): string | null {
+  const digits = digitsOnly(value);
+  return digits.length === 4 ? validVoiceCode(digits) : null;
+}
+
+/**
+ * Pulls a 4-digit business ID from a caller transcript. Handles compact digits
+ * ("4888"), spaced/hyphenated digits ("4 8 8 8", "4-8-8-8") and spoken digit
+ * words ("four eight eight eight", including common STT homophones).
+ */
+export function extractVoiceCode(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const tokens = value
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+
+  for (const token of tokens) {
+    if (/^[1-9][0-9]{3}$/.test(token)) return token;
+  }
+
+  for (let i = 0; i <= tokens.length - 4; i++) {
+    const chunk = tokens.slice(i, i + 4);
+    if (chunk.every((token) => /^[0-9]$/.test(token))) {
+      const before = tokens[i - 1];
+      const after = tokens[i + 4];
+      if (before && /^[0-9]+$/.test(before)) continue;
+      if (after && /^[0-9]+$/.test(after)) continue;
+      const code = validVoiceCode(chunk.join(""));
+      if (code) return code;
+    }
+  }
+
+  for (let i = 0; i <= tokens.length - 4; i++) {
+    const chunk = tokens.slice(i, i + 4);
+    if (chunk.every((token) => Object.prototype.hasOwnProperty.call(DIGIT_WORDS, token))) {
+      const code = validVoiceCode(chunk.map((token) => DIGIT_WORDS[token]).join(""));
+      if (code) return code;
+    }
+  }
+
+  return null;
 }
 
 export async function listVoiceBusinesses(): Promise<VoiceBusiness[]> {
@@ -147,6 +218,27 @@ export async function matchBusiness(
   }
 
   return null;
+}
+
+/**
+ * Primary voice routing lookup: exact 4-digit voice_code match. Deliberately
+ * uncached so newly assigned codes work immediately.
+ */
+export async function matchBusinessByVoiceCode(
+  code: string | null | undefined
+): Promise<VoiceBusiness | null> {
+  const normalized = normalizeVoiceCode(code);
+  if (!normalized) return null;
+
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("businesses")
+    .select(BUSINESS_COLUMNS)
+    .eq("voice_code", normalized)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as VoiceBusiness | null) ?? null;
 }
 
 export async function getBusinessProducts(businessId: string): Promise<VoiceProduct[]> {

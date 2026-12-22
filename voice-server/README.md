@@ -81,14 +81,35 @@ On `assistant-request` the route queries active business names from Supabase
 
 - First message: time-of-day aware in Africa/Lagos (WAT), e.g.
   "Good afternoon — this is Tagly. Which business would you like to reach?"
-- Prompt: warm, patient human receptionist with a spell-it-back fallback when a
-  business name does not match
+- Prompt: warm, patient human receptionist following the name → 4-digit
+  business ID flow (see below)
 - Transcriber: Soniox `stt-rt-v6` with `customVocabulary` set to all business names
 - Model: Vapi `sapien`
 - Voice: Vapi `Elliot` v2
 - Tools: `match_business` and `submit_order`, both handled synchronously by the
   same route on `tool-calls` (the route is also returned as the assistant server
   URL). `submit_order` reuses the shared order/payment-link/WhatsApp/Termii flow.
+
+### Voice conversation flow
+
+1. Tagly greets with the time-of-day line and asks which business the caller
+   wants to reach.
+2. When the caller says a business name, Tagly says "Okay, one moment
+   please...", calls `match_business` with the name, then — regardless of
+   whether the name matched — says "Okay. What's the business ID?" and waits.
+3. When the caller says their 4-digit code, Tagly calls `match_business` again
+   with `voice_code` set to the code (the primary lookup). A match loads the
+   catalog and confirms with "Got it, you're through to {business_name}. What
+   would you like to order?"; a miss asks the caller to repeat the four numbers.
+4. If the caller gives the 4-digit code first, Tagly skips straight to the code
+   lookup.
+
+### Voice codes
+
+Each business has a unique 4-digit `voice_code` (1000–9999) in Supabase.
+`supabase/migration_20_voice_codes.sql` adds the column, backfills existing
+businesses, enforces the format/unique index, and installs a trigger that
+assigns a code automatically to new businesses.
 
 Set `VAPI_WEBHOOK_SECRET` on Vercel only if you also configure a matching
 `x-vapi-secret` header on the webhook; otherwise leave it unset.
