@@ -539,18 +539,13 @@ function handleEndOfCallReport(message: VapiMessage) {
  *   transcribe accurately. Must respond within Vapi's 7.5s budget.
  * - `tool-calls`: runs match_business / submit_order synchronously.
  * - `end-of-call-report`: logs the call summary for Vercel.
+ *
+ * Deliberately accepts Vapi webhook requests without requiring a shared
+ * secret/Authorization header: Vapi's phone-number inbound settings do not
+ * send one by default, and a mismatched optional secret must never block live
+ * calls. Any Authorization header configured in Vapi is simply ignored.
  */
 export async function POST(req: Request) {
-  const optionalSecret = process.env.VAPI_WEBHOOK_SECRET?.trim();
-  if (optionalSecret) {
-    const headerSecret =
-      req.headers.get("x-vapi-secret")?.trim() ||
-      (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
-    if (headerSecret !== optionalSecret) {
-      return jsonResponse({ error: "unauthorized" }, 401);
-    }
-  }
-
   let body: unknown;
   try {
     body = await req.json();

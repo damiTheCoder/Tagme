@@ -111,8 +111,9 @@ Each business has a unique 4-digit `voice_code` (1000–9999) in Supabase.
 businesses, enforces the format/unique index, and installs a trigger that
 assigns a code automatically to new businesses.
 
-Set `VAPI_WEBHOOK_SECRET` on Vercel only if you also configure a matching
-`x-vapi-secret` header on the webhook; otherwise leave it unset.
+The webhook does not require a shared secret or Authorization header. Vapi's
+inbound requests are accepted directly; any Authorization header configured in
+the Vapi Dashboard is ignored.
 
 Quick webhook check:
 
