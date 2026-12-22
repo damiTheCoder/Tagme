@@ -12,9 +12,35 @@ export const dynamic = "force-dynamic";
 
 const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || "https://www.usetagly.link").replace(/\/$/, "");
 const DEFAULT_WEBHOOK_URL = `${APP_URL}/api/voice/vapi-assistant`;
-const GREETING = "Welcome to Tagly. Which business would you like to reach?";
 const NAMES_TIMEOUT_MS = 4000;
 const MAX_TRACKED_CALLS = 500;
+
+function lagosHour(now: Date = new Date()): number {
+  try {
+    const formatted = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Africa/Lagos",
+      hour: "numeric",
+      hourCycle: "h23",
+    }).format(now);
+    const hour = Number(formatted);
+    if (Number.isFinite(hour)) return hour % 24;
+  } catch {
+    // fall through to UTC+1 fallback (Lagos has no DST)
+  }
+  return (now.getUTCHours() + 1) % 24;
+}
+
+function greetingForLagosHour(hour: number): string {
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+/** Time-of-day aware first message using Africa/Lagos (WAT). */
+function firstMessageFor(now: Date = new Date()): string {
+  const greeting = greetingForLagosHour(lagosHour(now));
+  return `${greeting} — this is Tagly. Which business would you like to reach?`;
+}
 
 type JsonMap = Record<string, unknown>;
 type VapiMessage = {
@@ -87,20 +113,26 @@ async function businessNamesForVocabulary(): Promise<string[]> {
   }
 }
 
-function buildVapiInstructions(businessNames: string[]): string {
+function buildVapiInstructions(businessNames: string[], firstMessage: string): string {
   return [
-    "You are Tagly, an AI voice receptionist answering an inbound phone call. This is a live phone call — keep every reply to one or two short spoken sentences.",
-    `You have already greeted the caller with: "${GREETING}"`,
-    "Do not list every business unless the caller asks who is available or their first answer is unclear.",
+    "You are Tagly, a warm, friendly and patient human-sounding receptionist answering an inbound phone call.",
+    'Talk like a real person: natural, calm and polite. Use occasional natural fillers such as "Sure, let me check that for you" or "One moment please" when it fits, but never sound mechanical or scripted.',
+    "This is a live phone call — keep every reply short, one or two spoken sentences.",
+    `You have already greeted the caller with: "${firstMessage}"`,
+    "Routing flow — follow these steps in order:",
+    "1. Ask which business the caller would like to reach. (You have already asked this in your greeting; if their answer is unclear, ask again warmly.)",
+    "2. Call the match_business tool with what you heard.",
+    '3. If match_business returns matched=false, or you are not confident about the match, say exactly: "Sorry, I didn\'t quite catch that. Could you please spell the name of the business for me?" Then wait for the caller to spell the name, and call match_business again with the spelled name.',
+    "4. If it is still not matched after the caller has spelled the name, read the available business names slowly and clearly from the match_business tool response and ask the caller to pick one.",
+    '5. Once matched, confirm naturally: "Got it, you\'re through to {business_name}. What would you like to order?" Replace {business_name} with the matched business\'s name.',
+    "Do not take orders or quote prices until a business has been matched.",
+    "Do not list every business unless the caller asks who is available, their answer is unclear, or spelling still did not match.",
     businessNames.length
       ? `Available businesses: ${businessNames.join(", ")}.`
-      : "No businesses are available right now; apologise briefly and end the call politely.",
-    "Do not take orders or quote prices until a business has been selected.",
-    "When the caller names a business, call the match_business tool with the caller's words. Wait for match_business to return before confirming the business or quoting anything.",
-    "If match_business returns matched=false, apologise briefly, list the available businesses, and ask which one they would like to reach.",
-    "When match_business returns matched=true, follow the returned instructions and catalog, and pass its business_id when calling submit_order.",
+      : "No businesses are available right now; apologise warmly and end the call politely.",
+    "When match_business returns matched=true, follow the returned catalog and business instructions, and pass its business_id when calling submit_order.",
     "If the caller wants to order, confirm each item and quantity, then collect: delivery address, callback phone number, and the caller's name, then call submit_order. Do not call it twice for the same order.",
-    "After submit_order succeeds, confirm the order briefly and say the payment link will be sent by WhatsApp or SMS right after the call.",
+    "After submit_order succeeds, confirm the order briefly and warmly, and say the payment link will be sent by WhatsApp or SMS right after the call.",
     "If the caller asks for a human or is upset, apologise and say the shop owner will call them back.",
   ].join("\n");
 }
@@ -172,10 +204,10 @@ function webhookUrlFor(req: Request): string {
   return DEFAULT_WEBHOOK_URL;
 }
 
-function buildAssistant(businessNames: string[], webhookUrl: string) {
+function buildAssistant(businessNames: string[], webhookUrl: string, firstMessage: string) {
   return {
     name: "Tagly",
-    firstMessage: GREETING,
+    firstMessage,
     transcriber: {
       provider: "soniox",
       model: "stt-rt-v6",
@@ -184,7 +216,7 @@ function buildAssistant(businessNames: string[], webhookUrl: string) {
     model: {
       provider: "vapi",
       model: "sapien",
-      messages: [{ role: "system", content: buildVapiInstructions(businessNames) }],
+      messages: [{ role: "system", content: buildVapiInstructions(businessNames, firstMessage) }],
       tools: [
         { ...MATCH_BUSINESS_TOOL, server: { url: webhookUrl } },
         { ...SUBMIT_ORDER_TOOL, server: { url: webhookUrl } },
@@ -214,6 +246,7 @@ function callContext(message: VapiMessage) {
 async function handleAssistantRequest(message: VapiMessage, webhookUrl: string) {
   const { callId, callerPhone } = callContext(message);
   const names = await businessNamesForVocabulary();
+  const firstMessage = firstMessageFor(new Date());
 
   console.log(
     JSON.stringify({
@@ -222,10 +255,11 @@ async function handleAssistantRequest(message: VapiMessage, webhookUrl: string) 
       from: callerPhone || null,
       businesses: names.length,
       vocabulary: names,
+      first_message: firstMessage,
     })
   );
 
-  return jsonResponse({ assistant: buildAssistant(names, webhookUrl) });
+  return jsonResponse({ assistant: buildAssistant(names, webhookUrl, firstMessage) });
 }
 
 async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerPhone: string }) {
@@ -259,7 +293,7 @@ async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerP
       instructions: [
         buildBusinessInstructions(matched, products),
         "",
-        `On this call you have already greeted the caller and matched the business. Do not repeat the opening line; confirm with one short spoken line and continue helping. Use business_id ${matched.id} when calling submit_order.`,
+        `On this call you have already greeted the caller and matched the business. Do not repeat the opening greeting; confirm naturally with: "Got it, you're through to ${matched.name}. What would you like to order?" Then follow the catalog above and keep replies warm and short. Use business_id ${matched.id} when calling submit_order.`,
       ].join("\n"),
     };
   }
@@ -279,10 +313,10 @@ async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerP
     matched: false,
     businesses: names,
     instructions: names.length
-      ? `No business matched. Apologise briefly without guessing, then list these businesses: ${names.join(
+      ? `No business matched. If you have not yet asked the caller to spell the name, say exactly: "Sorry, I didn't quite catch that. Could you please spell the name of the business for me?" Then wait for them to spell it and call match_business again with the spelled name. If the caller has already spelled the name and it still did not match, read these businesses slowly and clearly: ${names.join(
           ", "
-        )}. Ask which one the caller would like to reach.`
-      : "No businesses are available right now. Apologise briefly and end the call politely.",
+        )}. Then ask which one they would like to reach.`
+      : "No businesses are available right now. Apologise warmly and end the call politely.",
   };
 }
 

@@ -79,7 +79,10 @@ assistant per inbound call:
 On `assistant-request` the route queries active business names from Supabase
 (single-column select, 4s timeout guard) and returns a transient assistant:
 
-- First message: "Welcome to Tagly. Which business would you like to reach?"
+- First message: time-of-day aware in Africa/Lagos (WAT), e.g.
+  "Good afternoon — this is Tagly. Which business would you like to reach?"
+- Prompt: warm, patient human receptionist with a spell-it-back fallback when a
+  business name does not match
 - Transcriber: Soniox `stt-rt-v6` with `customVocabulary` set to all business names
 - Model: Vapi `sapien`
 - Voice: Vapi `Elliot` v2
