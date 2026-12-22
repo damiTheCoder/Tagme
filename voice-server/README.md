@@ -64,3 +64,36 @@ the Next.js app to `wss://<tunnel-host>/voice/stream`.
 
 Every event is logged as one JSON line: `call_sid`, `from`, `transcript`,
 `matched_business_id`, `matched_business_name`, `order`, and the final result.
+
+## Vapi assistant-request webhook
+
+The Vercel route `POST /api/voice/vapi-assistant` lets Vapi assemble the
+assistant per inbound call:
+
+1. Deploy the app so `https://www.usetagly.link/api/voice/vapi-assistant` is live.
+2. In the Vapi Dashboard, open the phone number → **Inbound Settings**, remove
+   the static assistant ID, and set the Server URL to
+   `https://www.usetagly.link/api/voice/vapi-assistant`.
+3. Call the number and say a business name such as "DamiCo".
+
+On `assistant-request` the route queries active business names from Supabase
+(single-column select, 4s timeout guard) and returns a transient assistant:
+
+- First message: "Welcome to Tagly. Which business would you like to reach?"
+- Transcriber: Soniox `stt-rt-v6` with `customVocabulary` set to all business names
+- Model: Vapi `sapien`
+- Voice: Vapi `Elliot` v2
+- Tools: `match_business` and `submit_order`, both handled synchronously by the
+  same route on `tool-calls` (the route is also returned as the assistant server
+  URL). `submit_order` reuses the shared order/payment-link/WhatsApp/Termii flow.
+
+Set `VAPI_WEBHOOK_SECRET` on Vercel only if you also configure a matching
+`x-vapi-secret` header on the webhook; otherwise leave it unset.
+
+Quick webhook check:
+
+```bash
+curl -s -X POST https://www.usetagly.link/api/voice/vapi-assistant \
+  -H 'Content-Type: application/json' \
+  -d '{"message":{"type":"assistant-request","call":{"id":"test-call","customer":{"number":"+2348012345678"}}}}'
+```

@@ -56,6 +56,25 @@ export async function listVoiceBusinesses(): Promise<VoiceBusiness[]> {
   return rows;
 }
 
+/**
+ * Fast, uncached list of active business names for voice transcriber
+ * vocabularies. Deliberately selects a single column so assistant-request
+ * webhooks (Vapi's 7.5s budget) stay quick.
+ */
+export async function listVoiceBusinessNames(): Promise<string[]> {
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("businesses")
+    .select("name")
+    .is("deleted_at", null)
+    .order("name", { ascending: true })
+    .limit(500);
+  if (error) throw new Error(error.message);
+  return (data ?? [])
+    .map((row) => (typeof row.name === "string" ? row.name.trim() : ""))
+    .filter((name): name is string => name.length > 0);
+}
+
 function scoreBusiness(business: VoiceBusiness, transcript: string): number {
   const name = normalizeText(business.name);
   if (!name) return 0;
