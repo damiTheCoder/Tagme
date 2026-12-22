@@ -226,8 +226,8 @@ function buildAssistant(businessNames: string[], webhookUrl: string, firstMessag
       customVocabulary: businessNames,
     },
     model: {
-      provider: "vapi",
-      model: "sapien",
+      provider: "xai",
+      model: "grok-voice-3.0",
       messages: [{ role: "system", content: buildVapiInstructions(businessNames, firstMessage) }],
       tools: [
         { ...MATCH_BUSINESS_TOOL, server: { url: webhookUrl } },
@@ -235,9 +235,8 @@ function buildAssistant(businessNames: string[], webhookUrl: string, firstMessag
       ],
     },
     voice: {
-      provider: "vapi",
-      voiceId: "Elliot",
-      version: 2,
+      provider: "xai",
+      voiceId: "eve",
     },
     server: {
       url: webhookUrl,

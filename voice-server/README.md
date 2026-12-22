@@ -84,8 +84,8 @@ On `assistant-request` the route queries active business names from Supabase
 - Prompt: warm, patient human receptionist following the name → 4-digit
   business ID flow (see below)
 - Transcriber: Soniox `stt-rt-v6` with `customVocabulary` set to all business names
-- Model: Vapi `sapien`
-- Voice: Vapi `Elliot` v2
+- Model: xAI `grok-voice-3.0`
+- Voice: xAI `eve`
 - Tools: `match_business` and `submit_order`, both handled synchronously by the
   same route on `tool-calls` (the route is also returned as the assistant server
   URL). `submit_order` reuses the shared order/payment-link/WhatsApp/Termii flow.
