@@ -236,7 +236,7 @@ function buildAssistant(businessNames: string[], webhookUrl: string, firstMessag
     },
     voice: {
       provider: "xai",
-      voiceId: "eve",
+      voiceId: "aurora",
     },
     server: {
       url: webhookUrl,
