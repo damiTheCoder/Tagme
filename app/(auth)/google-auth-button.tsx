@@ -35,7 +35,7 @@ export function GoogleAuthButton({ initialError = null }: { initialError?: strin
         type="button"
         onClick={handleGoogleSignIn}
         disabled={loading}
-        className="h-11 w-full gap-3 bg-white text-sm font-medium text-zinc-900 shadow-sm ring-1 ring-zinc-200 hover:bg-gray-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+        className="h-11 w-full gap-3 rounded-2xl border-0 bg-zinc-200 text-sm font-medium text-zinc-900 shadow-none ring-0 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600"
       >
         {loading ? (
           <span

@@ -14,7 +14,7 @@ export function AuthCard({
 }) {
   return (
     <main className="flex min-h-screen items-center justify-center bg-[url('/MobileHeroBG.jpeg')] bg-cover bg-center p-6 md:bg-[url('/HeroBG.jpeg')] md:bg-top">
-      <div className="w-full max-w-sm rounded-3xl border border-white/60 bg-white/60 p-8 shadow-[0_8px_32px_rgba(15,23,42,0.12)] backdrop-blur-2xl dark:border-white/10 dark:bg-zinc-900/60">
+      <div className="w-full max-w-sm md:rounded-3xl md:border md:border-white/60 md:bg-zinc-200/55 md:p-8 md:shadow-[0_8px_32px_rgba(15,23,42,0.12),inset_0_1px_0_rgba(255,255,255,0.5)] md:backdrop-blur-2xl md:backdrop-saturate-150 dark:md:border-white/10 dark:md:bg-zinc-800/50">
         <div className="flex flex-col items-center text-center">
           <Image
             src="/tagly.png"
