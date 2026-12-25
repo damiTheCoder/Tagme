@@ -28,7 +28,7 @@ const INITIAL_VALUES: FormValues = {
 };
 
 const INPUT_CLASS =
-  "h-11 w-full rounded-lg border border-zinc-200 bg-zinc-100 px-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-500 focus:border-[#0866FF] focus:ring-2 focus:ring-[#0866FF]/15 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100";
+  "h-11 w-full rounded-lg border border-transparent bg-zinc-100 px-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-500 focus:border-[#0866FF] focus:ring-2 focus:ring-[#0866FF]/15 dark:bg-zinc-800 dark:text-zinc-100";
 
 function Field({
   id,

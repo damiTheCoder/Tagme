@@ -1,23 +1,10 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { Inter, Pacifico } from "next/font/google";
 import { WorkGrid } from "@/components/marketing/underscore-work-grid";
 import { RotatingBadge } from "@/components/marketing/underscore-rotating-badge";
 import { AvatarSwap } from "@/components/marketing/avatar-swap";
 import { Typewriter } from "@/components/marketing/typewriter";
-
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-  display: "swap",
-});
-
-const pacifico = Pacifico({
-  subsets: ["latin"],
-  weight: "400",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "Tagly — The AI sales agent for WhatsApp",
@@ -51,7 +38,7 @@ const sellerLogos = [
 
 export default function LandingPage() {
   return (
-    <div className={`${inter.variable} min-h-screen bg-[#F6F2E9] font-[family-name:var(--font-inter)] text-[#0C0C0C] antialiased`}>
+    <div className="min-h-screen bg-[#F6F2E9] text-[#0C0C0C] antialiased">
       {/* ---------------- Nav ---------------- */}
       <header>
         <div className="mx-auto flex h-14 w-full max-w-[1240px] items-center justify-between px-5 sm:px-8">
@@ -145,7 +132,7 @@ export default function LandingPage() {
                 {sellerLogos.map((name) => (
                   <span
                     key={name}
-                    className={`${pacifico.className} whitespace-nowrap text-[18px] text-[#8E8E8E] sm:text-[21px]`}
+                    className="whitespace-nowrap text-[18px] text-[#8E8E8E] sm:text-[21px]"
                   >
                     {name}
                   </span>

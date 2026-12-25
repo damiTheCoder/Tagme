@@ -83,22 +83,6 @@ export default async function PublicChatPage({
 
   return (
     <>
-      {/* Fonts + backdrop are hinted up front so the first paint already has
-          the right metrics and artwork instead of reflowing or flashing. */}
-      <link
-        rel="preload"
-        as="font"
-        type="font/woff2"
-        href="/fonts/GlacialIndifference-Regular.woff2"
-        crossOrigin="anonymous"
-      />
-      <link
-        rel="preload"
-        as="font"
-        type="font/woff2"
-        href="/fonts/GlacialIndifference-Bold.woff2"
-        crossOrigin="anonymous"
-      />
       <ChatShell
         businessName={business.name}
         businessSlug={business.slug}

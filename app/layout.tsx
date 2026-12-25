@@ -58,6 +58,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        <link
+          rel="preload"
+          as="font"
+          type="font/woff2"
+          href="/fonts/AlanSans-Variable-latin.woff2"
+          crossOrigin="anonymous"
+        />
         <meta name="facebook-domain-verification" content="b1mgae8wy98i6t32scvtb7qz7sk35x" />
         <script
           type="application/ld+json"

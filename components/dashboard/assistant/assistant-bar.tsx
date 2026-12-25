@@ -7,7 +7,6 @@ import { DefaultChatTransport } from "ai";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ArrowUp, Plus } from "lucide-react";
-import { Pacifico } from "next/font/google";
 import type { Business } from "@/lib/auth";
 import { playReceiveSound, playSendSound } from "@/lib/sound/chat-sounds";
 import {
@@ -16,8 +15,6 @@ import {
   toolNameOf,
   type ToolPart,
 } from "./assistant-message";
-
-const pacifico = Pacifico({ subsets: ["latin"], weight: "400" });
 
 const SUGGESTIONS = [
   "How much did I sell this week?",
@@ -281,7 +278,7 @@ export function AssistantBar({
       <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
         {!expanded ? (
           <div className="my-auto flex flex-col items-center gap-6 py-8 text-center transition-all duration-300">
-            <h1 className={`${pacifico.className} font-normal [font-synthesis-weight:none] text-3xl tracking-tight text-[#0c4a6e] dark:text-[#a8fe65]`}>
+            <h1 className="text-3xl font-semibold tracking-tight text-[#0c4a6e] dark:text-[#a8fe65]">
               hello
             </h1>
             <div className="w-full max-w-2xl mt-2">

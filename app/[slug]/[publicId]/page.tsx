@@ -53,20 +53,6 @@ export default async function ProductChatPage({
 
   return (
     <>
-      <link
-        rel="preload"
-        as="font"
-        type="font/woff2"
-        href="/fonts/GlacialIndifference-Regular.woff2"
-        crossOrigin="anonymous"
-      />
-      <link
-        rel="preload"
-        as="font"
-        type="font/woff2"
-        href="/fonts/GlacialIndifference-Bold.woff2"
-        crossOrigin="anonymous"
-      />
       <ChatShell
         businessName={business.name}
         businessSlug={business.slug}

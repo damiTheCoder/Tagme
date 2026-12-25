@@ -3,7 +3,6 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ArrowRight, Bell, ExternalLink, Globe, Link2, ShoppingBag, Store, Users } from "lucide-react";
 import { getCurrentBusiness, getCurrentUser } from "@/lib/auth";
-import { Pacifico } from "next/font/google";
 import { timeAgo } from "@/lib/utils";
 import { formatCurrency, formatNumber } from "@/lib/format";
 import { StatCard } from "@/components/dashboard/stat-card";
@@ -13,8 +12,6 @@ import { listOrders, type Order } from "../orders/actions";
 import { getAnalytics } from "../analytics/analytics";
 import { getNetCashFlow } from "../transactions/actions";
 import { OverviewCharts } from "../overview-charts";
-
-const pacifico = Pacifico({ subsets: ["latin"], weight: "400" });
 
 function formatMoney(total: number, currency: string) {
   return formatCurrency(total, currency);
@@ -90,7 +87,7 @@ export default async function OverviewPage() {
         <div className="flex items-center gap-3">
           <img src="/rev.png" alt="logo" className="h-12 w-12 object-contain" />
           <div>
-            <h1 className={`${pacifico.className} text-sm font-normal [font-synthesis-weight:none] text-zinc-900 dark:text-zinc-100`}>{business.name}</h1>
+            <h1 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{business.name}</h1>
             <p className="mt-0.5 flex items-center gap-1.5 text-xs text-gray-500">
               {customers.size} customers • {pendingOrders.length} pending • 0 views
               <Globe size={12} />

@@ -1,8 +1,5 @@
-import { Pacifico } from "next/font/google";
 import { ShoppingCart } from "lucide-react";
 import Link from "next/link";
-
-const pacifico = Pacifico({ subsets: ["latin"], weight: "400" });
 
 /**
  * Shop header shown at the top of the chat.
@@ -17,7 +14,7 @@ export function ChatHeader({ businessName, businessSlug }: { businessName: strin
     <header className="flex shrink-0 items-center gap-3 px-4 py-2.5">
       <span
         aria-hidden
-        className={`${pacifico.className} flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0866FF] text-lg text-white shadow-sm`}
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0866FF] text-lg font-semibold text-white shadow-sm"
       >
         {initial}
       </span>
