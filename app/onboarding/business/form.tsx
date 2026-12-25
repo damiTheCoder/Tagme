@@ -28,7 +28,7 @@ const INITIAL_VALUES: FormValues = {
 };
 
 const INPUT_CLASS =
-  "h-11 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-[#0866FF] focus:ring-2 focus:ring-[#0866FF]/15 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100";
+  "h-11 w-full rounded-lg border border-zinc-200 bg-zinc-100 px-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-500 focus:border-[#0866FF] focus:ring-2 focus:ring-[#0866FF]/15 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100";
 
 function Field({
   id,
@@ -126,7 +126,7 @@ export function BusinessOnboardingForm() {
 
   if (success) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top,#eaf2ff_0%,#f7f9fc_45%,#ffffff_100%)] px-4 py-10 dark:bg-zinc-950">
+      <main className="flex min-h-screen items-center justify-center bg-white px-4 py-10 dark:bg-zinc-950">
         <div className="w-full max-w-md rounded-3xl border border-zinc-200/80 bg-white/90 p-8 text-center shadow-[0_16px_50px_rgba(15,23,42,0.08)] backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/90">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300">
             <CheckCircle2 className="h-7 w-7" />
@@ -158,7 +158,7 @@ export function BusinessOnboardingForm() {
   }
 
   return (
-    <main className="flex min-h-screen justify-center bg-[radial-gradient(circle_at_top,#eaf2ff_0%,#f7f9fc_45%,#ffffff_100%)] px-4 py-8 dark:bg-zinc-950 sm:py-12">
+    <main className="flex min-h-screen justify-center bg-white px-4 py-8 dark:bg-zinc-950 sm:py-12">
       <div className="w-full max-w-2xl">
         <div className="mb-6 flex flex-col items-center text-center">
           <Image
@@ -181,11 +181,7 @@ export function BusinessOnboardingForm() {
           </p>
         </div>
 
-        <form
-          onSubmit={handleSubmit}
-          noValidate
-          className="rounded-3xl border border-zinc-200/80 bg-white/90 p-6 shadow-[0_16px_50px_rgba(15,23,42,0.08)] backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/90 sm:p-8"
-        >
+        <form onSubmit={handleSubmit} noValidate>
           <div className="space-y-6">
             <section className="space-y-4">
               <div>
