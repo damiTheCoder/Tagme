@@ -35,8 +35,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { ShareLinkDialog } from "./share-link-dialog";
@@ -63,6 +61,22 @@ const NAV: NavItem[] = [
   { href: "/dashboard/settings", label: "Settings", icon: Settings, exact: false },
 ];
 
+const MOBILE_BOTTOM_HREFS = new Set([
+  "/dashboard/overview",
+  "/dashboard/orders",
+  "/dashboard/inventory",
+  "/dashboard/whatsapp",
+]);
+
+const MOBILE_BOTTOM_NAV = NAV.filter((item) => MOBILE_BOTTOM_HREFS.has(item.href));
+const MOBILE_MORE_NAV = NAV.filter((item) => !MOBILE_BOTTOM_HREFS.has(item.href));
+
+function isNavActive(pathname: string, item: NavItem) {
+  return item.exact
+    ? pathname === item.href
+    : pathname === item.href || pathname.startsWith(item.href + "/");
+}
+
 const TITLES: { prefix: string; title: string }[] = [
   { prefix: "/dashboard/orders/", title: "Order detail" },
   { prefix: "/dashboard/orders", title: "Orders" },
@@ -82,6 +96,22 @@ function pageTitle(pathname: string) {
     if (pathname === t.prefix || (t.prefix !== "/dashboard" && pathname.startsWith(t.prefix))) return t.title;
   }
   return "Overview";
+}
+
+function MobileThemeMenuItem() {
+  const { resolvedTheme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const dark = mounted && resolvedTheme === "dark";
+  return (
+    <DropdownMenuItem
+      className="flex items-center gap-2"
+      onSelect={() => setTheme(dark ? "light" : "dark")}
+    >
+      {dark ? <Sun size={16} /> : <Moon size={16} />}
+      {dark ? "Light mode" : "Dark mode"}
+    </DropdownMenuItem>
+  );
 }
 
 function ThemeToggle() {
@@ -153,7 +183,7 @@ export function DashboardShell({
       </Link>
       <nav className="mt-6 flex flex-col gap-1">
         {NAV.map((item) => {
-          const active = item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(item.href + "/");
+          const active = isNavActive(pathname, item);
           const Icon = item.icon;
           return (
             <Link
@@ -276,8 +306,8 @@ export function DashboardShell({
                   </TooltipContent>
                 </Tooltip>
                 <ShareLinkDialog url={publicUrl} />
-                <Sheet>
-                  <SheetTrigger asChild>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -286,24 +316,114 @@ export function DashboardShell({
                     >
                       <PanelLeft size={20} />
                     </Button>
-                  </SheetTrigger>
-                  <SheetContent side="left">
-                    <SheetHeader>
-                      <SheetTitle className="sr-only">Menu</SheetTitle>
-                    </SheetHeader>
-                    <div className="mt-4 h-[calc(100vh-8rem)]">
-                      <ScrollArea className="h-full">{nav}</ScrollArea>
-                    </div>
-                  </SheetContent>
-                </Sheet>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    sideOffset={8}
+                    className="max-h-[min(80vh,34rem)] w-72 overflow-y-auto rounded-2xl border border-zinc-200/80 bg-white/95 p-2 shadow-xl backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-900/95 md:hidden"
+                  >
+                    <DropdownMenuLabel className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                      Menu
+                    </DropdownMenuLabel>
+                    {MOBILE_MORE_NAV.map((item) => {
+                      const active = isNavActive(pathname, item);
+                      const Icon = item.icon;
+                      return (
+                        <DropdownMenuItem
+                          key={item.href}
+                          asChild
+                          className={cn(
+                            "gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium",
+                            active
+                              ? "bg-[#0866FF15] text-[#0866FF] focus:bg-[#0866FF15] focus:text-[#0866FF] dark:text-[#a8fe65] dark:focus:text-[#a8fe65]"
+                              : "text-zinc-700 focus:text-zinc-900 dark:text-zinc-300 dark:focus:text-zinc-100"
+                          )}
+                        >
+                          <Link href={item.href} className="flex w-full items-center gap-2.5">
+                            <Icon
+                              size={17}
+                              className={
+                                active
+                                  ? "text-[#0866FF] dark:text-[#a8fe65]"
+                                  : "text-zinc-400 dark:text-zinc-500"
+                              }
+                            />
+                            <span className="flex-1">{item.label}</span>
+                          </Link>
+                        </DropdownMenuItem>
+                      );
+                    })}
+                    <DropdownMenuSeparator className="my-1.5 bg-zinc-100 dark:bg-zinc-800" />
+                    <DropdownMenuLabel className="px-2.5 py-1.5 font-normal">
+                      <p className="truncate text-sm font-medium">{businessName}</p>
+                      <p className="truncate text-xs text-zinc-500">{userEmail}</p>
+                    </DropdownMenuLabel>
+                    <DropdownMenuItem asChild>
+                      <a
+                        href={`/${businessSlug}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2"
+                      >
+                        <ExternalLink size={16} /> View public link
+                      </a>
+                    </DropdownMenuItem>
+                    <MobileThemeMenuItem />
+                    <DropdownMenuItem
+                      className="flex items-center gap-2 text-red-600 focus:text-red-600 dark:text-red-400 dark:focus:text-red-400"
+                      onSelect={(event) => {
+                        event.preventDefault();
+                        void signOut();
+                      }}
+                    >
+                      <LogOut size={16} /> Sign out
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             </div>
           </header>
 
-          <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col p-6">
+          <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col p-6 pb-28 md:pb-6">
             <div className={cn("overflow-x-clip py-2", pathname === "/dashboard" ? "flex flex-1 flex-col min-h-0" : "space-y-6")}>{children}</div>
           </main>
         </div>
+
+        <nav
+          aria-label="Mobile navigation"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(15,23,42,0.06)] backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/95 md:hidden"
+        >
+          <div className="mx-auto grid max-w-lg grid-cols-4">
+            {MOBILE_BOTTOM_NAV.map((item) => {
+              const active = isNavActive(pathname, item);
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "relative flex flex-col items-center justify-center gap-1 px-1 py-2.5 text-[11px] font-medium transition-colors",
+                    active
+                      ? "text-[#0866FF] dark:text-[#a8fe65]"
+                      : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                  )}
+                >
+                  <span className="relative">
+                    <Icon size={21} strokeWidth={active ? 2.2 : 1.8} />
+                    {item.href === "/dashboard/orders" && pendingCount > 0 && (
+                      <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#0866FF] px-1 text-[9px] font-semibold leading-none text-white">
+                        {pendingCount > 99 ? "99+" : pendingCount}
+                      </span>
+                    )}
+                  </span>
+                  <span className="leading-none">{item.label}</span>
+                  {active && <span className="absolute bottom-0 h-0.5 w-8 rounded-full bg-current" />}
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
       </div>
     </TooltipProvider>
   );
