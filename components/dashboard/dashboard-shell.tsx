@@ -48,7 +48,7 @@ type NavItem = {
 };
 
 const NAV: NavItem[] = [
-  { href: "/dashboard", label: "Assistant", icon: Sparkles, image: "/AI.jpeg", exact: true },
+  { href: "/dashboard", label: "Assistant", icon: Sparkles, image: "/grok-bot.jpeg", exact: true },
   { href: "/dashboard/overview", label: "Overview", icon: LayoutDashboard, exact: true },
   { href: "/dashboard/orders", label: "Orders", icon: ShoppingBag, exact: false },
   { href: "/dashboard/inventory", label: "Inventory", icon: Package, exact: false },
@@ -340,14 +340,27 @@ export function DashboardShell({
                           )}
                         >
                           <Link href={item.href} className="flex w-full items-center gap-2.5">
-                            <Icon
-                              size={17}
-                              className={
-                                active
-                                  ? "text-[#0866FF] dark:text-[#a8fe65]"
-                                  : "text-zinc-400 dark:text-zinc-500"
-                              }
-                            />
+                            {item.image ? (
+                              <Image
+                                src={item.image}
+                                alt=""
+                                width={18}
+                                height={18}
+                                className={cn(
+                                  "h-[18px] w-[18px] shrink-0 rounded-md object-cover transition-opacity",
+                                  active ? "opacity-100" : "opacity-80"
+                                )}
+                              />
+                            ) : (
+                              <Icon
+                                size={17}
+                                className={
+                                  active
+                                    ? "text-[#0866FF] dark:text-[#a8fe65]"
+                                    : "text-zinc-400 dark:text-zinc-500"
+                                }
+                              />
+                            )}
                             <span className="flex-1">{item.label}</span>
                           </Link>
                         </DropdownMenuItem>
