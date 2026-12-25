@@ -320,7 +320,7 @@ export function DashboardShell({
                   <DropdownMenuContent
                     align="end"
                     sideOffset={8}
-                    className="max-h-[min(80vh,34rem)] w-72 overflow-y-auto rounded-2xl border border-zinc-200/80 bg-white/95 p-2 shadow-xl backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-900/95 md:hidden"
+                    className="max-h-[min(80vh,34rem)] w-72 overflow-y-auto rounded-2xl border-0 bg-zinc-200/70 bg-gradient-to-b from-zinc-100/90 via-zinc-200/75 to-zinc-300/70 p-2 shadow-none ring-0 backdrop-blur-2xl backdrop-saturate-150 dark:from-zinc-800/90 dark:via-zinc-800/80 dark:to-zinc-900/85 dark:bg-zinc-900/70 md:hidden"
                   >
                     <DropdownMenuLabel className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                       Menu
