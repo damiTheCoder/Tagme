@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Toaster } from "sonner";
+import { InstallPrompt } from "@/components/pwa-install-prompt";
 import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
 
@@ -65,6 +66,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           href="/fonts/AlanSans-Variable-latin.woff2"
           crossOrigin="anonymous"
         />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content="Tagly" />
+        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+        <link rel="manifest" href="/manifest.webmanifest" />
         <meta name="facebook-domain-verification" content="b1mgae8wy98i6t32scvtb7qz7sk35x" />
         <script
           type="application/ld+json"
@@ -74,6 +80,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <ThemeProvider>
           {children}
+          <InstallPrompt />
           <Toaster position="bottom-right" richColors closeButton />
         </ThemeProvider>
       </body>

@@ -6,3 +6,12 @@ ngrok-v3-stable-darwin-amd64.zip
 # Customer dedupe artifacts contain PII — never commit.
 dedupe-customers-backup-*.json
 dedupe-customers-rollback-*.sql
+# next-pwa generated service worker files
+public/sw.js
+public/sw.js.map
+public/workbox-*.js
+public/workbox-*.js.map
+public/worker-*.js
+public/worker-*.js.map
+public/fallback-*.js
+public/fallback-*.js.map
