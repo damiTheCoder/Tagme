@@ -13,7 +13,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     getPendingOrderCount(),
     getImpersonatedBusiness(),
   ]);
-  if (!business) redirect("/onboarding");
+  if (!business) redirect("/onboarding/business");
   if (business.deleted_at) redirect("/removed");
   const pendingCount = pendingResult.ok ? pendingResult.count : 0;
 

@@ -7,7 +7,7 @@ export default async function CreditScorePage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const business = await getCurrentBusiness();
-  if (!business) redirect("/onboarding");
+  if (!business) redirect("/onboarding/business");
 
   const result = await getCreditScore();
   if (!result.ok) {

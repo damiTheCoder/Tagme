@@ -4,7 +4,7 @@ import { LazyAssistantBar } from "@/components/dashboard/assistant/assistant-bar
 
 export default async function AssistantHomePage() {
   const business = await getCurrentBusiness();
-  if (!business) redirect("/onboarding");
+  if (!business) redirect("/onboarding/business");
 
   return <LazyAssistantBar business={business} fullPage />;
 }

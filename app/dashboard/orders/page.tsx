@@ -15,7 +15,7 @@ export default async function OrdersPage({
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const business = await getCurrentBusiness();
-  if (!business) redirect("/onboarding");
+  if (!business) redirect("/onboarding/business");
 
   const { filter: rawFilter } = await searchParams;
   const filter: OrderFilter =

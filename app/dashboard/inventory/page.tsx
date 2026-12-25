@@ -8,7 +8,7 @@ export default async function InventoryPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const business = await getCurrentBusiness();
-  if (!business) redirect("/onboarding");
+  if (!business) redirect("/onboarding/business");
 
   const headerList = await headers();
   const proto = headerList.get("x-forwarded-proto") ?? "http";

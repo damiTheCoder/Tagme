@@ -2,10 +2,10 @@ import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-export async function createClient() {
+async function buildServerClient() {
   const cookieStore = await cookies();
 
-  const userClient = createServerClient(
+  const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
@@ -25,6 +25,23 @@ export async function createClient() {
       },
     }
   );
+
+  return { supabase, cookieStore };
+}
+
+/**
+ * Authenticated session client without founder elevation.
+ *
+ * Use this where the real signed-in user must be resolved, such as the OAuth
+ * callback and session checks, even if an admin_impersonate cookie is present.
+ */
+export async function createAuthClient() {
+  const { supabase } = await buildServerClient();
+  return supabase;
+}
+
+export async function createClient() {
+  const { supabase: userClient, cookieStore } = await buildServerClient();
 
   // Founder impersonation: a verified admin holding an admin_impersonate
   // cookie views the dashboard AS that merchant. Owner-scoped RLS would

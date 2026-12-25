@@ -42,6 +42,26 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
+  // Protected app routes: unauthenticated visitors always land on /login.
+  // Business-profile completeness is enforced in the server layouts/pages
+  // (and cannot be inferred safely here while admin impersonation is active).
+  const pathname = request.nextUrl.pathname;
+  const isProtectedPath =
+    pathname === "/dashboard" ||
+    pathname.startsWith("/dashboard/") ||
+    pathname === "/onboarding" ||
+    pathname.startsWith("/onboarding/");
+  if (!user && isProtectedPath) {
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    loginUrl.search = "";
+    const redirectResponse = NextResponse.redirect(loginUrl);
+    supabaseResponse.cookies.getAll().forEach((cookie) => {
+      redirectResponse.cookies.set(cookie);
+    });
+    return redirectResponse;
+  }
+
   // Founder admin panel: fail closed with a 404 (never a redirect).
   if (request.nextUrl.pathname === "/admin" || request.nextUrl.pathname.startsWith("/admin/")) {
     const allowlist = (process.env.ADMIN_USER_IDS ?? "")

@@ -7,7 +7,7 @@ export default async function WhatsAppPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const business = await getCurrentBusiness();
-  if (!business) redirect("/onboarding");
+  if (!business) redirect("/onboarding/business");
 
   const supabase = createAdminClient();
   const { data } = await supabase

@@ -24,7 +24,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const business = await getCurrentBusiness();
-  if (!business) redirect("/onboarding");
+  if (!business) redirect("/onboarding/business");
 
   const { id } = await params;
   const supabase = await createClient();

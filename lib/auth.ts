@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { createClient } from "@/lib/supabase/server";
+import { createAuthClient, createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type Business = {
@@ -21,7 +21,9 @@ export type Business = {
 // lookup instead of re-querying. cache() never crosses requests,
 // so no stale data risk.
 export const getCurrentUser = cache(async () => {
-  const supabase = await createClient();
+  // Resolve the real authenticated user, never the elevated impersonation
+  // client, so admin impersonation can still identify the founder.
+  const supabase = await createAuthClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -81,14 +83,12 @@ export const getCurrentBusiness = cache(async (): Promise<Business | null> => {
   if (impersonated) return impersonated;
 
   const t0 = Date.now();
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
   console.log(`[perf] getCurrentBusiness auth.getUser +${Date.now() - t0}ms`);
   if (!user) return null;
 
   const t1 = Date.now();
+  const supabase = await createClient();
   let { data, error } = await supabase
     .from("businesses")
     .select("id, owner_id, name, slug, description, currency, suspended_at, deleted_at")

@@ -10,7 +10,7 @@ const FREE_ORDER_LIMIT = 10;
 
 export default async function BillingPage() {
   const business = await getCurrentBusiness();
-  if (!business) redirect("/login");
+  if (!business) redirect("/onboarding/business");
 
   const supabase = await createClient();
   // Subscription fields live outside the base business select so the page

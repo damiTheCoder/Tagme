@@ -33,7 +33,7 @@ export default async function OverviewPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const business = await getCurrentBusiness();
-  if (!business) redirect("/onboarding");
+  if (!business) redirect("/onboarding/business");
 
   const [allResult, pendingResult, stats, cashFlow] = await Promise.all([
     listOrders("all"),

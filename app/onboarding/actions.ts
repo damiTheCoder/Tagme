@@ -3,65 +3,11 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { generateSlug } from "@/lib/slug";
-import { ensureUniqueSlug } from "@/lib/business";
 import {
   createVendorAccount,
   createVendorAccountLink,
   submitVendorPayoutDestination,
 } from "@/lib/bachs/client";
-
-const CURRENCIES = [
-  "USD",
-  "EUR",
-  "GBP",
-  "NGN",
-  "KES",
-  "ZAR",
-  "INR",
-  "BRL",
-  "IDR",
-  "PHP",
-];
-
-export async function createBusiness(formData: FormData) {
-  const name = String(formData.get("name") ?? "").trim();
-  const description = String(formData.get("description") ?? "").trim();
-  const currency = String(formData.get("currency") ?? "USD").trim();
-
-  if (!name) throw new Error("Business name is required.");
-  if (!CURRENCIES.includes(currency)) throw new Error("Invalid currency.");
-
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-
-  const { data: existing } = await supabase
-    .from("businesses")
-    .select("id")
-    .eq("owner_id", user.id)
-    .limit(1)
-    .maybeSingle();
-  if (existing) redirect("/dashboard/overview");
-
-  const base = generateSlug(name) || "business";
-  const slug = await ensureUniqueSlug(base);
-
-  const { error } = await supabase.from("businesses").insert({
-    owner_id: user.id,
-    name,
-    slug,
-    description: description || null,
-    currency,
-  });
-  if (error) throw new Error(error.message);
-
-  // New vendors still owe us payout details — send them to the Connect step
-  // instead of the dashboard. Existing businesses never reach this line.
-  redirect("/onboarding/payouts");
-}
 
 type VendorRow = {
   id: string;
@@ -147,7 +93,7 @@ export async function createVendorBachsAccount(formData: FormData) {
   if (!user) redirect("/login");
 
   const business = await loadVendor(supabase, user.id);
-  if (!business) redirect("/onboarding");
+  if (!business) redirect("/onboarding/business");
 
   const clean = (v: FormDataEntryValue | null) =>
     typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
@@ -179,6 +125,7 @@ export async function createVendorBachsAccount(formData: FormData) {
     .from("businesses")
     .update({
       bank_account_number: accountNumber,
+      account_number: accountNumber,
       bank_code: code,
       bank_name: name,
     })

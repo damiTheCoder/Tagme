@@ -7,15 +7,16 @@ import { PayoutsForm } from "./form";
 /**
  * Onboarding step 2: where the vendor gets paid.
  *
- * Reached from `createBusiness` (fresh vendor) and from the hosted flow's
- * `refresh_url` (a spent or expired account link lands back here so we can
- * mint a new one) — hence the "continue verification" state below.
+ * Reached from the dashboard / payouts settings once a business exists, and
+ * from the hosted flow's `refresh_url` (a spent or expired account link lands
+ * back here so we can mint a new one) — hence the "continue verification"
+ * state below.
  */
 export default async function PayoutsPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const business = await getCurrentBusiness();
-  if (!business) redirect("/onboarding");
+  if (!business) redirect("/onboarding/business");
 
   const state = await getPayoutState(user.id);
   const banks: ReferenceBank[] = await listReferenceBanks();

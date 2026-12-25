@@ -10,7 +10,7 @@ export default async function AnalyticsPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const business = await getCurrentBusiness();
-  if (!business) redirect("/onboarding");
+  if (!business) redirect("/onboarding/business");
 
   const stats = await getAnalytics(90);
 
