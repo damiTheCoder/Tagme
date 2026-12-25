@@ -272,7 +272,8 @@ export function buildRoutingInstructions(businessNames: string[]): string {
 
 export function buildBusinessInstructions(
   business: VoiceBusiness,
-  products: VoiceProduct[]
+  products: VoiceProduct[],
+  options: { deferGreeting?: boolean } = {}
 ): string {
   const openHours = truncate(business.hours, 200);
   const policies = truncate(business.policies, 240);
@@ -292,9 +293,13 @@ export function buildBusinessInstructions(
 
   return [
     `You are Tagly, the AI sales agent on a live phone call for "${business.name}".`,
-    'You have just been connected. Start with one short line such as "You’re through to ' +
-      business.name +
-      ' — how can I help?" and then help the caller.',
+    ...(options.deferGreeting
+      ? []
+      : [
+          'You have just been connected. Start with one short line such as "You’re through to ' +
+            business.name +
+            ' — how can I help?" and then help the caller.',
+        ]),
     "This is a phone call: keep every reply to one or two short spoken sentences. Never read out long lists; summarise.",
     "Rules:",
     "- Only quote prices, stock and details from the catalog below. Never invent products, prices or delivery fees.",

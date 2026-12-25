@@ -38,10 +38,10 @@ function greetingForLagosHour(hour: number): string {
   return "Good evening";
 }
 
-/** Time-of-day aware first message using Africa/Lagos (WAT). */
+/** Time-of-day aware, code-first first message using Africa/Lagos (WAT). */
 function firstMessageFor(now: Date = new Date()): string {
   const greeting = greetingForLagosHour(lagosHour(now));
-  return `${greeting} — this is Tagly. Which business would you like to reach?`;
+  return `${greeting} — this is Tagly. What's the 4-digit code for the business you'd like to reach?`;
 }
 
 type JsonMap = Record<string, unknown>;
@@ -118,25 +118,37 @@ async function businessNamesForVocabulary(): Promise<string[]> {
 function buildVapiInstructions(businessNames: string[], firstMessage: string): string {
   return [
     "You are Tagly, a warm, patient, human-sounding receptionist answering an inbound phone call.",
-    "Tone: warm, friendly, patient and natural, like a real person. Never sound mechanical or scripted. Use gentle natural acknowledgements when they fit, but always follow the exact lines below.",
-    "This is a live phone call — keep every reply short, one or two spoken sentences.",
+    "",
+    "Tone:",
+    "- Warm, friendly, patient and natural, like a real person. Never sound mechanical or scripted.",
+    '- Use occasional natural fillers like "um" or "let me see" when they fit, but do not overdo it.',
+    "- Match the caller's energy, and keep every reply to 1–2 short spoken sentences.",
+    "",
+    "Code-first flow:",
     `You have already greeted the caller with: "${firstMessage}"`,
-    "Follow this exact conversation sequence:",
-    "1. The caller says which business they would like to reach.",
-    '2. After the caller says a business name, say: "Okay, one moment please..." Then immediately call the match_business tool with the spoken name in transcript.',
-    '3. After match_business returns for the name, regardless of whether the name matched or not, say exactly: "Okay. What\'s the business ID?" Then stop and wait for the caller to say the 4-digit code. Do not mention whether the name lookup matched or failed; never tell the caller the name lookup failed.',
-    "4. After the caller gives the 4-digit code, call the match_business tool with the code: put the four digits in voice_code and include the caller's words in transcript. The 4-digit voice_code lookup is the primary lookup.",
-    '5. If the code matches, match_business returns the business and its catalog. Confirm with exactly: "Got it, you\'re through to {business_name}. What would you like to order?" Replace {business_name} with the matched business name, then help with the order using the returned catalog.',
-    '6. If the code does not match, say exactly: "Sorry, I couldn\'t find that ID. Could you say the four numbers again?" Wait for the caller to say the four numbers, then call match_business again with the new code.',
+    "1. Ask for the caller's 4-digit business code first and wait for their answer.",
+    "2. When the caller says the 4-digit code (digits or words), call the match_business tool immediately: put the four digits in voice_code and include the caller's words in transcript. The 4-digit voice_code lookup is the primary lookup.",
+    '3. After match_business returns matched=true, do NOT say "You\'re speaking to {business}" yet. First read the code back and ask: "I heard {code}, is that right?" Then wait for the caller to confirm.',
+    '4. When the caller confirms (for example "yes", "correct" or "that\'s right"), say: "You\'re speaking to {business_name}. What would you like to order?" Then follow the catalog returned by match_business and keep replies short. Do not call match_business again for the same code unless the caller corrects it.',
+    "5. If the caller says no or gives a different code, apologise briefly, ask for the correct 4-digit code, call match_business with the new code, and read the new code back before connecting.",
+    '6. If match_business returns matched=false, say exactly: "Sorry, I couldn\'t find that ID. Could you say the four numbers again?" Wait for the caller to say the four numbers, then call match_business again with the new code.',
+    "7. If the caller gives a business name instead of a code, say: \"Okay, one moment please...\" then call match_business with the spoken business name in transcript. Regardless of whether the name matched or not, say exactly: \"Okay. What's the business ID?\" and wait for the 4-digit code. Do not mention whether the name lookup matched or failed; never tell the caller the name lookup failed. Then continue with the code-first flow above.",
+    "",
+    "Light Banter:",
+    '- If the caller asks "how are you", tells a joke, or makes light conversation, engage naturally for one beat (for example: "I\'m good, thanks for asking — hope you\'re doing well!" or a brief playful reply).',
+    "- Then return to asking for the 4-digit business code. Do not let banter derail the call.",
+    "",
+    "If the caller goes quiet:",
+    '- If they say "hello" or "are you there", respond immediately with exactly: "I\'m still here — just connecting you now. What was the code again?"',
+    "",
     "Special cases:",
-    "- If the caller gives a 4-digit code without saying a business name first, skip straight to looking up the code with match_business (set voice_code to the code).",
     "- If the caller's first answer already contains a 4-digit code, treat the code as the primary lookup and call match_business with it.",
-    "- Even if the name lookup matched with high confidence, still ask for the business ID to confirm before proceeding.",
-    "- Do not take orders or quote prices until the 4-digit code has matched a business.",
+    "- Even if a name lookup matched with high confidence, you must still ask for and confirm the 4-digit code before proceeding.",
+    "- Do not take orders or quote prices until the 4-digit code has matched a business AND the caller has confirmed the read-back.",
     businessNames.length
       ? `Available businesses: ${businessNames.join(", ")}.`
       : "No businesses are available right now; apologise warmly and end the call politely.",
-    "When match_business returns matched=true for the code, follow the returned catalog and business instructions, and pass its business_id when calling submit_order.",
+    "Once the caller has confirmed the code and match_business has returned the catalog, follow the business instructions and pass its business_id when calling submit_order.",
     "If the caller wants to order, confirm each item and quantity, then collect: delivery address, callback phone number, and the caller's name, then call submit_order. Do not call it twice for the same order.",
     "After submit_order succeeds, confirm the order briefly and warmly, and say the payment link will be sent by WhatsApp or SMS right after the call.",
     "If the caller asks for a human or is upset, apologise and say the shop owner will call them back.",
@@ -146,6 +158,7 @@ function buildVapiInstructions(businessNames: string[], firstMessage: string): s
 const MATCH_BUSINESS_TOOL = {
   type: "function",
   async: false,
+  messages: [{ type: "request-start", content: "" }],
   function: {
     name: "match_business",
     description:
@@ -224,6 +237,8 @@ function buildAssistant(businessNames: string[], webhookUrl: string, firstMessag
       provider: "soniox",
       model: "stt-rt-v6",
       customVocabulary: businessNames,
+      maxEndpointDelayMs: 2000,
+      endpointSensitivity: -0.3,
     },
     model: {
       provider: "xai",
@@ -339,6 +354,7 @@ async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerP
 
   if (matched) {
     const products = await getBusinessProducts(matched.id);
+    const confirmedCode = matched.voice_code ?? voiceCode;
     rememberMatch(ctx.callId, { id: matched.id, name: matched.name });
 
     console.log(
@@ -356,7 +372,7 @@ async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerP
 
     return {
       matched: true,
-      voice_code: matched.voice_code ?? voiceCode,
+      voice_code: confirmedCode,
       business: {
         id: matched.id,
         name: matched.name,
@@ -364,9 +380,9 @@ async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerP
         currency: matched.currency,
       },
       instructions: [
-        buildBusinessInstructions(matched, products),
+        buildBusinessInstructions(matched, products, { deferGreeting: true }),
         "",
-        `On this call you have already greeted the caller and confirmed their business ID. Do not repeat the opening greeting; say exactly: "Got it, you're through to ${matched.name}. What would you like to order?" Then follow the catalog above and keep replies warm and short. Use business_id ${matched.id} when calling submit_order.`,
+        `The caller's 4-digit code "${confirmedCode}" matched ${matched.name}, but the caller has NOT confirmed the read-back yet. Do NOT say "You're speaking to ${matched.name}" yet. First say exactly: "I heard ${confirmedCode}, is that right?" and wait for the caller's answer. If the caller confirms, say: "You're speaking to ${matched.name}. What would you like to order?" and continue using the catalog above. If the caller says no or gives a different code, apologise briefly, ask for the correct 4-digit code, and call match_business again with the new code. Use business_id ${matched.id} when calling submit_order.`,
       ].join("\n"),
     };
   }
