@@ -120,14 +120,23 @@ export default async function OverviewPage() {
 
       {/* Secondary grid */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="rounded-2xl bg-white dark:bg-zinc-950">
-          <StatCard title="Pending orders" value={String(pendingOrders.length)} trend={pendingOrders.length > 0 ? "Needs your review" : "All caught up"} variant="blue" icon={Bell} contentClassName="p-2 md:p-3" className="rounded-xl" />
-        </div>
-        <div className="rounded-2xl bg-white dark:bg-zinc-950">
-          <StatCard title="Total customers" value={String(customers.size)} variant="white" icon={Users} contentClassName="p-2 md:p-3" className="rounded-xl" />
-        </div>
+        <StatCard
+          title="Pending orders"
+          value={String(pendingOrders.length)}
+          trend={pendingOrders.length > 0 ? "Needs your review" : "All caught up"}
+          variant="blue"
+          icon={Bell}
+          className="rounded-2xl bg-white dark:bg-zinc-950"
+        />
+        <StatCard
+          title="Total customers"
+          value={String(customers.size)}
+          variant="white"
+          icon={Users}
+          className="rounded-2xl bg-white dark:bg-zinc-950"
+        />
 
-        <div className="rounded-2xl bg-white dark:bg-zinc-950 space-y-3">
+        <div className="space-y-3 rounded-2xl bg-white p-4 dark:bg-zinc-950 md:p-6">
           <p className="text-sm font-medium text-gray-600 dark:text-zinc-400">Recent orders</p>
           {recent.length === 0 ? (
             <p className="text-sm text-gray-500">No orders yet.</p>
@@ -143,7 +152,7 @@ export default async function OverviewPage() {
           )}
         </div>
 
-        <div className="rounded-2xl bg-white dark:bg-zinc-950 space-y-3">
+        <div className="space-y-3 rounded-2xl bg-white p-4 dark:bg-zinc-950 md:p-6">
           <p className="text-sm font-medium text-gray-600 dark:text-zinc-400">Top products</p>
           {top.length === 0 ? (
             <p className="text-sm text-gray-500">No product data yet.</p>
@@ -160,7 +169,7 @@ export default async function OverviewPage() {
         </div>
 
         {cash && (
-          <div className="rounded-2xl bg-white dark:bg-zinc-950 space-y-3 md:col-span-2">
+          <div className="space-y-3 rounded-2xl bg-white p-4 dark:bg-zinc-950 md:col-span-2 md:p-6">
             <p className="text-sm font-medium text-gray-600 dark:text-zinc-400">Income vs Expenses (30d)</p>
             <div className="grid grid-cols-3 gap-4 text-sm">
               <div>
