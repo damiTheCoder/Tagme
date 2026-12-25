@@ -2,6 +2,7 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendOrderNotification } from "@/lib/email/notify";
+import { sendOrderPushNotification } from "@/lib/push/order";
 
 /**
  * Pending-order creation, extracted from the AI tool so the GUI-driven
@@ -408,6 +409,17 @@ export async function createPendingOrder(opts: {
       customerName: customer.name ?? opts.customerName?.trim() ?? null,
       customerPhone: customer.phone ?? opts.customerPhone?.trim() ?? null,
     }).catch(() => {});
+
+    // Push alert for business owners. Shared by voice orders
+    // (/api/voice/order, /api/voice/vapi-assistant) and web checkout orders.
+    // Never throws — a push outage or missing VAPID config cannot fail an order.
+    await sendOrderPushNotification({
+      businessId: business.id,
+      orderId: order.id,
+      total,
+      currency: business.currency,
+      customerName: customer.name ?? opts.customerName?.trim() ?? null,
+    });
 
     try {
       revalidatePath("/dashboard/credit-score");

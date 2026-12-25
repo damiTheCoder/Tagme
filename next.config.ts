@@ -6,6 +6,7 @@ const withPWA = withPWAInit({
   register: true,
   skipWaiting: true,
   disable: process.env.NODE_ENV === "development",
+  importScripts: ["/custom-sw.js"],
   runtimeCaching: [
     {
       urlPattern: ({ url }) => url.pathname.startsWith("/_next/static/"),

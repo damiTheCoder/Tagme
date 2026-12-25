@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { getCurrentUser, getCurrentBusiness, getImpersonatedBusiness } from "@/lib/auth";
 import { getPendingOrderCount } from "./orders/actions";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
+import { OfflineOrderSync } from "@/components/offline-order-sync";
+import { PushNotifications } from "@/components/push-notifications";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
@@ -31,6 +33,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
       pendingCount={pendingCount}
       impersonating={impersonated != null}
     >
+      {impersonated == null && <PushNotifications />}
+      <OfflineOrderSync />
       {children}
     </DashboardShell>
   );

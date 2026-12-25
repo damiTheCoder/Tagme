@@ -37,6 +37,7 @@ declare module "@brainwires/next-pwa" {
     skipWaiting?: boolean;
     disable?: boolean;
     runtimeCaching?: RuntimeCaching[];
+    importScripts?: string[];
     [key: string]: unknown;
   }
 

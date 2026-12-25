@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useChat, type UIMessage } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
+import { toast } from "sonner";
 import { ChatMessages, type ReplyRequest } from "./chat-messages";
 import { ChatInput } from "./chat-input";
 import { ChatHeader } from "./chat-header";
@@ -10,7 +11,9 @@ import { ChatSkeleton } from "./chat-skeleton";
 import { IdentityForm } from "./identity-form";
 import type { CarouselProduct } from "./product-carousel";
 import { conclusionOrderId } from "@/lib/chat/interactive";
+import { ORDER_SYNCED_EVENT, enqueueOrder } from "@/lib/offline-queue";
 import { playReceiveSound, playSendSound } from "@/lib/sound/chat-sounds";
+import { registerBackgroundSync, syncPendingOrders } from "@/lib/sync-orders";
 
 type HistoryRow = {
   id: string;
@@ -159,18 +162,52 @@ export function ChatClient({
       playSendSound();
       appendLocal("user", [{ type: "text", text: label }]);
 
+      const payload = {
+        businessSlug,
+        conversationToken: token,
+        action: req.action,
+        productId: req.meta?.product_id,
+        orderId: req.meta?.order_id,
+      };
+      const isOrderAction = req.action.startsWith("qty_");
+
+      const saveOrderOffline = async (): Promise<boolean> => {
+        try {
+          await enqueueOrder(payload);
+          void registerBackgroundSync();
+          playReceiveSound();
+          appendLocal("assistant", [
+            { type: "text", text: "Saved — will sync when online" },
+          ]);
+          toast.success("Saved — will sync when online");
+          return true;
+        } catch (queueError) {
+          console.error("[chat] could not queue offline order", queueError);
+          return false;
+        }
+      };
+
       try {
-        const res = await fetch("/api/chat/interact", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            businessSlug,
-            conversationToken: token,
-            action: req.action,
-            productId: req.meta?.product_id,
-            orderId: req.meta?.order_id,
-          }),
-        });
+        let res: Response;
+        try {
+          res = await fetch("/api/chat/interact", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+        } catch {
+          // Offline order creation: keep the tap locked, save to IndexedDB and
+          // let the service worker / reconnect handler POST it later.
+          if (isOrderAction && (await saveOrderOffline())) return;
+          throw new Error("You're offline. Check your connection and try again.");
+        }
+
+        // Some offline proxies/gateways surface an unreachable origin as 502/503/504.
+        if (isOrderAction && [502, 503, 504].includes(res.status)) {
+          if (await saveOrderOffline()) return;
+          throw new Error("You're offline. Check your connection and try again.");
+        }
+
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.ok) {
           throw new Error(data?.error || "Something went wrong. Try again.");
@@ -322,6 +359,34 @@ export function ChatClient({
     },
     [businessSlug, setMessages]
   );
+
+  // Flush offline orders on reconnect, and reload history once a queued order
+  // has synced so its order-ready / Pay Now message appears in the chat.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const handleOrderSynced = (event: Event) => {
+      const detail = (event as CustomEvent<{ synced?: number }>).detail;
+      const token = tokenRef.current;
+      if (!detail?.synced || !token) return;
+      void loadHistory(token);
+    };
+    const handleOnline = () => {
+      void syncPendingOrders();
+    };
+
+    window.addEventListener(ORDER_SYNCED_EVENT, handleOrderSynced);
+    window.addEventListener("online", handleOnline);
+
+    if (navigator.onLine) {
+      void syncPendingOrders();
+    }
+
+    return () => {
+      window.removeEventListener(ORDER_SYNCED_EVENT, handleOrderSynced);
+      window.removeEventListener("online", handleOnline);
+    };
+  }, [loadHistory]);
 
   /**
    * WhatsApp handoff: exchange the number in the URL for a conversation token.
