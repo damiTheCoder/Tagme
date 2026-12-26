@@ -2,10 +2,9 @@ import { NextResponse } from "next/server";
 import {
   buildBusinessInstructions,
   extractVoiceCode,
-  getBusinessProducts,
   listVoiceBusinessNames,
   matchBusiness,
-  matchBusinessByVoiceCode,
+  matchBusinessWithProductsByVoiceCode,
 } from "@/lib/voice/business";
 import { finalizeVoiceOrder } from "@/lib/voice/order";
 
@@ -124,6 +123,8 @@ function buildVapiInstructions(businessNames: string[], firstMessage: string): s
     '- Use occasional natural fillers like "um" or "let me see" when they fit, but do not overdo it.',
     "- Match the caller's energy, and keep every reply to 1–2 short spoken sentences.",
     "",
+    "If the caller speaks while you are waiting on a tool, respond immediately with 'I'm still here, one moment' before continuing.",
+    "",
     "Code-first flow:",
     `You have already greeted the caller with: "${firstMessage}"`,
     "1. Ask for the caller's 4-digit business code first and wait for their answer.",
@@ -131,7 +132,7 @@ function buildVapiInstructions(businessNames: string[], firstMessage: string): s
     '3. After match_business returns matched=true, do NOT say "You\'re speaking to {business}" yet. First read the code back and ask: "I heard {code}, is that right?" Then wait for the caller to confirm.',
     '4. When the caller confirms (for example "yes", "correct" or "that\'s right"), say: "You\'re speaking to {business_name}. What would you like to order?" Then follow the catalog returned by match_business and keep replies short. Do not call match_business again for the same code unless the caller corrects it.',
     "5. If the caller says no or gives a different code, apologise briefly, ask for the correct 4-digit code, call match_business with the new code, and read the new code back before connecting.",
-    '6. If match_business returns matched=false, say exactly: "Sorry, I couldn\'t find that ID. Could you say the four numbers again?" Wait for the caller to say the four numbers, then call match_business again with the new code.',
+    '6. If match_business returns matched=false, do NOT read the code back or say "I heard ... is that right?". Instead say exactly: "Sorry, I couldn\'t find that code. Please say the four digits again." Wait for the caller to say the four digits, then call match_business again with the new code.',
     "7. If the caller gives a business name instead of a code, say: \"Okay, one moment please...\" then call match_business with the spoken business name in transcript. Regardless of whether the name matched or not, say exactly: \"Okay. What's the business ID?\" and wait for the 4-digit code. Do not mention whether the name lookup matched or failed; never tell the caller the name lookup failed. Then continue with the code-first flow above.",
     "",
     "Light Banter:",
@@ -158,7 +159,7 @@ function buildVapiInstructions(businessNames: string[], firstMessage: string): s
 const MATCH_BUSINESS_TOOL = {
   type: "function",
   async: false,
-  messages: [{ type: "request-start", content: "" }],
+  messages: [{ type: "request-start", content: "One moment." }],
   function: {
     name: "match_business",
     description:
@@ -337,23 +338,24 @@ async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerP
     };
   }
 
-  // Primary lookup: exact 4-digit voice_code match.
-  let matched: Awaited<ReturnType<typeof matchBusinessByVoiceCode>> = null;
+  // Primary lookup: one indexed SELECT (business + embedded products) so the
+  // tool response stays under the latency budget with no extra network await.
+  let matchResult: Awaited<ReturnType<typeof matchBusinessWithProductsByVoiceCode>> = null;
   if (voiceCode) {
     try {
-      matched = await matchBusinessByVoiceCode(voiceCode);
+      matchResult = await matchBusinessWithProductsByVoiceCode(voiceCode);
     } catch (error) {
       console.error("[voice/vapi] voice_code lookup failed", {
         call_sid: ctx.callId || null,
         voice_code: voiceCode,
         error: error instanceof Error ? error.message : String(error),
       });
-      matched = null;
+      matchResult = null;
     }
   }
 
-  if (matched) {
-    const products = await getBusinessProducts(matched.id);
+  if (matchResult) {
+    const { business: matched, products } = matchResult;
     const confirmedCode = matched.voice_code ?? voiceCode;
     rememberMatch(ctx.callId, { id: matched.id, name: matched.name });
 
@@ -402,7 +404,7 @@ async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerP
     voice_code_found: false,
     retry_voice_code: true,
     instructions:
-      'Say exactly: "Sorry, I couldn\'t find that ID. Could you say the four numbers again?" Then wait for the caller to say the four numbers and call match_business again with the new code. Do not list businesses.',
+      'Say exactly: "Sorry, I couldn\'t find that code. Please say the four digits again." Then wait for the caller to say the four digits and call match_business again with the new code. Do NOT say "I heard ... is that right?" for an unmatched code. Do not list businesses.',
   };
 }
 

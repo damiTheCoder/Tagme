@@ -241,6 +241,39 @@ export async function matchBusinessByVoiceCode(
   return (data as VoiceBusiness | null) ?? null;
 }
 
+/**
+ * Single-request voice_code lookup + product catalog for latency-sensitive
+ * tool calls (Vapi match_business). Uses the same unique voice_code index as
+ * matchBusinessByVoiceCode and embeds products in one PostgREST SELECT.
+ */
+export async function matchBusinessWithProductsByVoiceCode(
+  code: string | null | undefined
+): Promise<{ business: VoiceBusiness; products: VoiceProduct[] } | null> {
+  const normalized = normalizeVoiceCode(code);
+  if (!normalized) return null;
+
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("businesses")
+    .select(`${BUSINESS_COLUMNS}, products(id, name, price, in_stock, description)`)
+    .eq("voice_code", normalized)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+
+  const { products: rawProducts, ...business } = data as VoiceBusiness & {
+    products?: VoiceProduct | VoiceProduct[] | null;
+  };
+  const products = Array.isArray(rawProducts)
+    ? rawProducts
+    : rawProducts
+      ? [rawProducts]
+      : [];
+
+  return { business: business as VoiceBusiness, products };
+}
+
 export async function getBusinessProducts(businessId: string): Promise<VoiceProduct[]> {
   const supabase = createAdminClient();
   const { data, error } = await supabase
