@@ -159,7 +159,13 @@ function buildVapiInstructions(businessNames: string[], firstMessage: string): s
 const MATCH_BUSINESS_TOOL = {
   type: "function",
   async: false,
-  messages: [{ type: "request-start", content: "One moment." }],
+  messages: [
+    { type: "request-start", content: "One moment." },
+    // role:"system" keeps the model in control: Vapi passes this line to the
+    // model after the tool result and asks it to generate the follow-up.
+    // A default assistant-role request-complete would suppress the model turn.
+    { type: "request-complete", role: "system", content: "Got it, one second." },
+  ],
   function: {
     name: "match_business",
     description:
@@ -333,6 +339,9 @@ async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerP
     return {
       stage: "name",
       voice_code_required: true,
+      say: "Okay. What's the business ID?",
+      assistant_instruction:
+        'Say exactly: "Okay. What\'s the business ID?" Then stop and wait for the caller to say the 4-digit code. Do not mention whether the business name matched or failed.',
       instructions:
         'Do not mention whether the business name matched, and never tell the caller the name lookup failed. Say exactly: "Okay. What\'s the business ID?" Then stop and wait for the caller to say the 4-digit code.',
     };
@@ -375,6 +384,8 @@ async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerP
     return {
       matched: true,
       voice_code: confirmedCode,
+      say: `I heard ${confirmedCode}, is that right?`,
+      assistant_instruction: `Say exactly: "I heard ${confirmedCode}, is that right?" Then wait for the caller to confirm. Do NOT say "You're speaking to ${matched.name}" yet. After the caller confirms, say: "You're speaking to ${matched.name}. What would you like to order?"`,
       business: {
         id: matched.id,
         name: matched.name,
@@ -403,6 +414,9 @@ async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerP
     matched: false,
     voice_code_found: false,
     retry_voice_code: true,
+    say: "Sorry, I couldn't find that code. Please say the four digits again.",
+    assistant_instruction:
+      'Say exactly: "Sorry, I couldn\'t find that code. Please say the four digits again." Then wait for the caller to say the four digits. Do NOT say "I heard ... is that right?" for an unmatched code.',
     instructions:
       'Say exactly: "Sorry, I couldn\'t find that code. Please say the four digits again." Then wait for the caller to say the four digits and call match_business again with the new code. Do NOT say "I heard ... is that right?" for an unmatched code. Do not list businesses.',
   };
@@ -504,18 +518,15 @@ async function handleToolCalls(message: VapiMessage) {
 
       try {
         const result = await handleToolCall(name, args, { callId, callerPhone });
-        return { name, toolCallId, result: JSON.stringify(result) };
+        const serialized = JSON.stringify(result ?? null).replace(/\r?\n/g, "\\n");
+        return { toolCallId, result: serialized };
       } catch (error) {
         console.error("[voice/vapi] tool call failed", {
           call_sid: callId || null,
           tool: name,
           error: error instanceof Error ? error.message : String(error),
         });
-        return {
-          name,
-          toolCallId,
-          result: JSON.stringify({ ok: false, error: "tool failed" }),
-        };
+        return { toolCallId, error: "tool failed" };
       }
     })
   );
