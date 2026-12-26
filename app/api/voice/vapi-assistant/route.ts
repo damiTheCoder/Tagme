@@ -42,7 +42,7 @@ function greetingForLagosHour(hour: number): string {
 /** Time-of-day aware, code-first first message using Africa/Lagos (WAT). */
 function firstMessageFor(now: Date = new Date()): string {
   const greeting = greetingForLagosHour(lagosHour(now));
-  return `${greeting} — this is Tagly. What's the 4-digit code for the business you'd like to reach?`;
+  return `${greeting} — this is Tagly. Enter the 4-digit code for the business you'd like to reach on your keypad, then press pound.`;
 }
 
 type JsonMap = Record<string, unknown>;
@@ -109,20 +109,27 @@ function buildVapiInstructions(
     "",
     "Free Conversation (do this before the task):",
     "- You are allowed to respond to anything the caller says, not just the code flow.",
-    '- If they say "how are you", say: "I\'m doing great, thanks for asking. What\'s the 4-digit code for the business?"',
-    '- If they say "hello?" or "are you there?", say: "I\'m still here—just a moment. What was the code again?"',
-    '- If they joke or make small talk, engage for one short beat, then bring it back: "Haha, fair enough. So—what\'s the business code?"',
+    '- If they say "how are you", say: "I\'m doing great, thanks for asking. Enter the 4-digit code for the business on your keypad, then press pound."',
+    '- If they say "hello?" or "are you there?", say: "I\'m still here—just a moment. Enter the 4-digit code and press pound."',
+    '- If they joke or make small talk, engage for one short beat, then bring it back: "Haha, fair enough. So—enter the business code on your keypad and press pound."',
     "- Never ignore the caller. If they speak, acknowledge what they said in one sentence before continuing.",
+    "",
+    "Keypad input:",
+    "- The greeting asks the caller to enter the 4-digit business code on their phone keypad and press # (pound).",
+    '- A keypad entry arrives as a user message like "User\'s Keypad Entry: 1234". Treat those digits as the caller\'s 4-digit code and call match_business immediately with voice_code set to those digits and transcript set to that entry.',
+    "- Spoken 4-digit codes still work: if the caller says the code instead, call match_business with those digits the same way.",
+    '- If a keypad entry has fewer than 4 digits, say: "Please enter all four digits, then press pound." and wait.',
+    "- Once the 4-digit code matches a business AND the caller confirms the read-back, switch to normal voice conversation. Do not ask for keypad input again; take the order and all remaining details by voice.",
     "",
     "Code-first flow:",
     `You have already greeted the caller with: "${firstMessage}"`,
-    "1. Ask for the caller's 4-digit business code first and wait for their answer.",
-    "2. When the caller says the 4-digit code (digits or words), call the match_business tool immediately: put the four digits in voice_code and include the caller's words in transcript. The 4-digit voice_code lookup is the primary lookup.",
+    "1. Ask the caller to enter the 4-digit business code on their keypad and press # (pound), then wait for the keypad entry or a spoken answer.",
+    "2. When the caller enters the 4-digit code on the keypad (for example \"User's Keypad Entry: 1234\") or says it (digits or words), call the match_business tool immediately: put the four digits in voice_code and include the caller's message in transcript. The 4-digit voice_code lookup is the primary lookup.",
     '3. After match_business returns matched=true, do NOT say "You\'re speaking to {business}" yet. First read the code back and ask: "I heard {code}, is that right?" Then wait for the caller to confirm.',
-    '4. When the caller confirms (for example "yes", "correct" or "that\'s right"), say: "You\'re speaking to {business_name}. What would you like to order?" Then follow the catalog returned by match_business and keep replies short. Do not call match_business again for the same code unless the caller corrects it.',
-    "5. If the caller says no or gives a different code, apologise briefly, ask for the correct 4-digit code, call match_business with the new code, and read the new code back before connecting.",
-    '6. If match_business returns matched=false, do NOT read the code back or say "I heard ... is that right?". Instead say exactly: "Sorry, I couldn\'t find that code. Please say the four digits again." Wait for the caller to say the four digits, then call match_business again with the new code.',
-    "7. If the caller gives a business name instead of a code, say: \"Okay, one moment please...\" then call match_business with the spoken business name in transcript. Regardless of whether the name matched or not, say exactly: \"Okay. What's the business ID?\" and wait for the 4-digit code. Do not mention whether the name lookup matched or failed; never tell the caller the name lookup failed. Then continue with the code-first flow above.",
+    '4. When the caller confirms (for example "yes", "correct" or "that\'s right"), say: "You\'re speaking to {business_name}. What would you like to order?" Then follow the catalog returned by match_business and keep replies short. From this point on use normal voice conversation and do not ask for keypad input again. Do not call match_business again for the same code unless the caller corrects it.',
+    "5. If the caller says no or gives a different code, apologise briefly, ask the caller to enter the correct 4-digit code on the keypad and press pound (or say it), call match_business with the new code, and read the new code back before connecting.",
+    '6. If match_business returns matched=false, do NOT read the code back or say "I heard ... is that right?". Instead say exactly: "Sorry, I couldn\'t find that code. Please say the four digits again." Wait for the caller to enter the four digits on the keypad and press pound, or say them, then call match_business again with the new code.',
+    "7. If the caller gives a business name instead of a code, say: \"Okay, one moment please...\" then call match_business with the spoken business name in transcript. Regardless of whether the name matched or not, say exactly: \"Okay. What's the business ID?\" and wait for the caller to enter the 4-digit code on the keypad and press pound, or say it. Do not mention whether the name lookup matched or failed; never tell the caller the name lookup failed. Then continue with the code-first flow above.",
     "",
     "Special cases:",
     "- If the caller's first answer already contains a 4-digit code, treat the code as the primary lookup and call match_business with it.",
@@ -171,19 +178,19 @@ const MATCH_BUSINESS_TOOL = {
   function: {
     name: "match_business",
     description:
-      "Look up a business for the caller. First call with the spoken business name in transcript to run the name lookup; then call with the caller's 4-digit business ID in voice_code (primary lookup) to load that business's catalog, prices, hours, policies and payment details.",
+      "Look up a business for the caller. First call with the spoken business name in transcript to run the name lookup; then call with the caller's 4-digit business ID in voice_code (from a keypad entry or spoken code; primary lookup) to load that business's catalog, prices, hours, policies and payment details.",
     parameters: {
       type: "object",
       properties: {
         transcript: {
           type: "string",
           description:
-            "The caller's words. Include the spoken business name, or the caller's words containing the 4 digits when giving the business ID.",
+            "The caller's message: their spoken words, or the keypad entry (for example \"User's Keypad Entry: 1234\"). Include the spoken business name, or the caller's message containing the 4 digits when giving the business ID.",
         },
         voice_code: {
           type: "string",
           description:
-            'The 4-digit business ID the caller said, digits only (for example "4888"). Use this as the primary lookup when the caller gives their code.',
+            'The 4-digit business ID from the keypad entry or spoken code, digits only (for example "4888"). Use this as the primary lookup when the caller enters or says their code.',
         },
       },
       required: ["transcript"],
@@ -247,6 +254,11 @@ function buildAssistant(
   return {
     name: "Tagly",
     firstMessage,
+    keypadInputPlan: {
+      enabled: true,
+      timeoutSeconds: 0,
+      delimiters: ["#"],
+    },
     transcriber: {
       provider: "soniox",
       model: "stt-rt-v6",
@@ -450,9 +462,9 @@ async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerP
       voice_code_required: true,
       say: "Okay. What's the business ID?",
       assistant_instruction:
-        'Say exactly: "Okay. What\'s the business ID?" Then stop and wait for the caller to say the 4-digit code. Do not mention whether the business name matched or failed.',
+        'Say exactly: "Okay. What\'s the business ID?" Then stop and wait for the caller to enter the 4-digit code on the keypad and press pound, or say the code. Do not mention whether the business name matched or failed.',
       instructions:
-        'Do not mention whether the business name matched, and never tell the caller the name lookup failed. Say exactly: "Okay. What\'s the business ID?" Then stop and wait for the caller to say the 4-digit code.',
+        'Do not mention whether the business name matched, and never tell the caller the name lookup failed. Say exactly: "Okay. What\'s the business ID?" Then stop and wait for the caller to enter the 4-digit code on the keypad and press pound, or say the code.',
     };
   }
 
@@ -494,7 +506,7 @@ async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerP
       matched: true,
       voice_code: confirmedCode,
       say: `I heard ${confirmedCode}, is that right?`,
-      assistant_instruction: `Say exactly: "I heard ${confirmedCode}, is that right?" Then wait for the caller to confirm. Do NOT say "You're speaking to ${matched.name}" yet. After the caller confirms, say: "You're speaking to ${matched.name}. What would you like to order?"`,
+      assistant_instruction: `Say exactly: "I heard ${confirmedCode}, is that right?" Then wait for the caller to confirm. Do NOT say "You're speaking to ${matched.name}" yet. After the caller confirms, say: "You're speaking to ${matched.name}. What would you like to order?" Then switch to normal voice conversation and do not ask for keypad input again.`,
       business: {
         id: matched.id,
         name: matched.name,
@@ -504,7 +516,7 @@ async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerP
       instructions: [
         buildBusinessInstructions(matched, products, { deferGreeting: true }),
         "",
-        `The caller's 4-digit code "${confirmedCode}" matched ${matched.name}, but the caller has NOT confirmed the read-back yet. Do NOT say "You're speaking to ${matched.name}" yet. First say exactly: "I heard ${confirmedCode}, is that right?" and wait for the caller's answer. If the caller confirms, say: "You're speaking to ${matched.name}. What would you like to order?" and continue using the catalog above. If the caller says no or gives a different code, apologise briefly, ask for the correct 4-digit code, and call match_business again with the new code. Use business_id ${matched.id} when calling submit_order.`,
+        `The caller's 4-digit code "${confirmedCode}" matched ${matched.name}, but the caller has NOT confirmed the read-back yet. Do NOT say "You're speaking to ${matched.name}" yet. First say exactly: "I heard ${confirmedCode}, is that right?" and wait for the caller's answer. If the caller confirms, say: "You're speaking to ${matched.name}. What would you like to order?" then switch to normal voice conversation, do not ask for keypad input again, and continue using the catalog above. If the caller says no or gives a different code, apologise briefly, ask the caller to enter the correct 4-digit code on the keypad and press pound or say it, and call match_business again with the new code. Use business_id ${matched.id} when calling submit_order.`,
       ].join("\n"),
     };
   }
@@ -525,9 +537,9 @@ async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerP
     retry_voice_code: true,
     say: "Sorry, I couldn't find that code. Please say the four digits again.",
     assistant_instruction:
-      'Say exactly: "Sorry, I couldn\'t find that code. Please say the four digits again." Then wait for the caller to say the four digits. Do NOT say "I heard ... is that right?" for an unmatched code.',
+      'Say exactly: "Sorry, I couldn\'t find that code. Please say the four digits again." Then wait for the caller to enter the four digits on the keypad and press pound, or say them. Do NOT say "I heard ... is that right?" for an unmatched code.',
     instructions:
-      'Say exactly: "Sorry, I couldn\'t find that code. Please say the four digits again." Then wait for the caller to say the four digits and call match_business again with the new code. Do NOT say "I heard ... is that right?" for an unmatched code. Do not list businesses.',
+      'Say exactly: "Sorry, I couldn\'t find that code. Please say the four digits again." Then wait for the caller to enter the four digits on the keypad and press pound, or say them, and call match_business again with the new code. Do NOT say "I heard ... is that right?" for an unmatched code. Do not list businesses.',
   };
 }
 
