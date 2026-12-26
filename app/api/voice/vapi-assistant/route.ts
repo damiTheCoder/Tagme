@@ -10,9 +10,6 @@ import { finalizeVoiceOrder } from "@/lib/voice/order";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// Supabase for this app runs in eu-north-1 (Stockholm); keep the voice webhook
-// and its tool-call DB queries in the same region instead of iad1.
-export const preferredRegion = "arn1";
 
 const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || "https://www.usetagly.link").replace(/\/$/, "");
 const DEFAULT_WEBHOOK_URL = `${APP_URL}/api/voice/vapi-assistant`;
