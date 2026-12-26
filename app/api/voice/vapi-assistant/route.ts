@@ -145,10 +145,28 @@ const MATCH_BUSINESS_TOOL = {
   async: false,
   messages: [
     { type: "request-start", content: "One moment." },
+    // If the lookup is still running (or the caller speaks while it runs),
+    // fill the silence instead of leaving a dead line.
+    {
+      type: "request-response-delayed",
+      content: "I'm still here, just a moment.",
+      timingMilliseconds: 1500,
+    },
     // role:"system" keeps the model in control: Vapi passes this line to the
     // model after the tool result and asks it to generate the follow-up.
     // A default assistant-role request-complete would suppress the model turn.
-    { type: "request-complete", role: "system", content: "Got it, one second." },
+    // The actual digits live in the tool result's `say` field, so the line
+    // stays generic while keeping the read-back format explicit.
+    {
+      type: "request-complete",
+      role: "system",
+      content:
+        'The lookup finished. Read the "say" field in the tool result and say that exact line now, for example: "I heard 4-8-8-8, is that right?" Always answer the caller; never stay silent.',
+    },
+    {
+      type: "request-failed",
+      content: "Sorry, I had trouble looking that up. Could you say the code again?",
+    },
   ],
   function: {
     name: "match_business",
