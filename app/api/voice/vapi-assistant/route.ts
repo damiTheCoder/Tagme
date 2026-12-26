@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import {
   buildBusinessInstructions,
   extractVoiceCode,
@@ -10,11 +10,16 @@ import { finalizeVoiceOrder } from "@/lib/voice/order";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Supabase for this app runs in eu-north-1 (Stockholm); keep the voice webhook
+// and its tool-call DB queries in the same region instead of iad1.
+export const preferredRegion = "arn1";
 
 const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || "https://www.usetagly.link").replace(/\/$/, "");
 const DEFAULT_WEBHOOK_URL = `${APP_URL}/api/voice/vapi-assistant`;
-const NAMES_TIMEOUT_MS = 4000;
 const MAX_TRACKED_CALLS = 500;
+const BUSINESS_NAMES_TTL_MS = 60_000;
+const ASSISTANT_TIMEOUT_MS = 5_000;
+const ASSISTANT_CACHE_LIMIT = 12;
 
 function lagosHour(now: Date = new Date()): number {
   try {
@@ -90,31 +95,11 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-/**
- * Query the business names without ever risking Vapi's 7.5s
- * assistant-request budget. On error/timeout fall back to an empty vocabulary
- * so the call can still start.
- */
-async function businessNamesForVocabulary(): Promise<string[]> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const timeout = new Promise<string[]>((resolve) => {
-      timer = setTimeout(() => resolve([]), NAMES_TIMEOUT_MS);
-    });
-    const names = await Promise.race([listVoiceBusinessNames(), timeout]);
-    if (Array.isArray(names) && names.length > 0) return names;
-    return names;
-  } catch (error) {
-    console.error("[voice/vapi] business name query failed", {
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return [];
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
-function buildVapiInstructions(businessNames: string[], firstMessage: string): string {
+function buildVapiInstructions(
+  businessNames: string[],
+  firstMessage: string,
+  namesLoaded = true
+): string {
   return [
     "You are Tagly, a warm, patient, human-sounding receptionist answering an inbound phone call.",
     "",
@@ -146,9 +131,11 @@ function buildVapiInstructions(businessNames: string[], firstMessage: string): s
     "- If the caller's first answer already contains a 4-digit code, treat the code as the primary lookup and call match_business with it.",
     "- Even if a name lookup matched with high confidence, you must still ask for and confirm the 4-digit code before proceeding.",
     "- Do not take orders or quote prices until the 4-digit code has matched a business AND the caller has confirmed the read-back.",
-    businessNames.length
-      ? `Available businesses: ${businessNames.join(", ")}.`
-      : "No businesses are available right now; apologise warmly and end the call politely.",
+    !namesLoaded
+      ? "The business directory is still loading; rely on the 4-digit code lookup. Do not tell the caller that no businesses are available."
+      : businessNames.length
+        ? `Available businesses: ${businessNames.join(", ")}.`
+        : "No businesses are available right now; apologise warmly and end the call politely.",
     "Once the caller has confirmed the code and match_business has returned the catalog, follow the business instructions and pass its business_id when calling submit_order.",
     "If the caller wants to order, confirm each item and quantity, then collect: delivery address, callback phone number, and the caller's name, then call submit_order. Do not call it twice for the same order.",
     "After submit_order succeeds, confirm the order briefly and warmly, and say the payment link will be sent by WhatsApp or SMS right after the call.",
@@ -236,7 +223,12 @@ function webhookUrlFor(req: Request): string {
   return DEFAULT_WEBHOOK_URL;
 }
 
-function buildAssistant(businessNames: string[], webhookUrl: string, firstMessage: string) {
+function buildAssistant(
+  businessNames: string[],
+  webhookUrl: string,
+  firstMessage: string,
+  namesLoaded = true
+) {
   return {
     name: "Tagly",
     firstMessage,
@@ -250,7 +242,12 @@ function buildAssistant(businessNames: string[], webhookUrl: string, firstMessag
     model: {
       provider: "xai",
       model: "grok-voice-3.0",
-      messages: [{ role: "system", content: buildVapiInstructions(businessNames, firstMessage) }],
+      messages: [
+        {
+          role: "system",
+          content: buildVapiInstructions(businessNames, firstMessage, namesLoaded),
+        },
+      ],
       tools: [
         { ...MATCH_BUSINESS_TOOL, server: { url: webhookUrl } },
         { ...SUBMIT_ORDER_TOOL, server: { url: webhookUrl } },
@@ -276,23 +273,120 @@ function callContext(message: VapiMessage) {
   };
 }
 
-async function handleAssistantRequest(message: VapiMessage, webhookUrl: string) {
-  const { callId, callerPhone } = callContext(message);
-  const names = await businessNamesForVocabulary();
-  const firstMessage = firstMessageFor(new Date());
+type CachedBusinessNames = { names: string[]; freshUntil: number };
+let businessNamesCache: CachedBusinessNames | null = null;
+let businessNamesRefresh: Promise<void> | null = null;
+const assistantCache = new Map<string, ReturnType<typeof buildAssistant>>();
 
-  console.log(
-    JSON.stringify({
-      event: "voice_vapi_assistant_request",
-      call_sid: callId || null,
-      from: callerPhone || null,
-      businesses: names.length,
-      vocabulary: names,
-      first_message: firstMessage,
+function refreshBusinessNames(): Promise<void> {
+  if (businessNamesRefresh) return businessNamesRefresh;
+  businessNamesRefresh = listVoiceBusinessNames()
+    .then((names) => {
+      businessNamesCache = { names, freshUntil: Date.now() + BUSINESS_NAMES_TTL_MS };
     })
-  );
+    .catch((error) => {
+      console.error("[voice/vapi] business name refresh failed", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    })
+    .finally(() => {
+      businessNamesRefresh = null;
+    });
+  return businessNamesRefresh;
+}
 
-  return jsonResponse({ assistant: buildAssistant(names, webhookUrl, firstMessage) });
+function assistantFor(
+  businessNames: string[] | null,
+  webhookUrl: string,
+  firstMessage: string
+): ReturnType<typeof buildAssistant> {
+  const namesKey = businessNames === null ? "\u0000" : businessNames.join("\u0001");
+  const cacheKey = `${firstMessage}\u0000${webhookUrl}\u0000${namesKey}`;
+  const cached = assistantCache.get(cacheKey);
+  if (cached) return cached;
+
+  const assistant = buildAssistant(
+    businessNames ?? [],
+    webhookUrl,
+    firstMessage,
+    businessNames !== null
+  );
+  if (assistantCache.size >= ASSISTANT_CACHE_LIMIT) {
+    const oldest = assistantCache.keys().next().value;
+    if (oldest !== undefined) assistantCache.delete(oldest);
+  }
+  assistantCache.set(cacheKey, assistant);
+  return assistant;
+}
+
+function handleAssistantRequest(
+  message: VapiMessage,
+  webhookUrl: string,
+  firstMessage: string
+): Response {
+  const { callId, callerPhone } = callContext(message);
+  const snapshot = businessNamesCache;
+  const names = snapshot?.names ?? null;
+  const assistant = assistantFor(names, webhookUrl, firstMessage);
+  const needsRefresh = !snapshot || Date.now() >= snapshot.freshUntil;
+
+  const logRequest = () => {
+    console.log(
+      JSON.stringify({
+        event: "voice_vapi_assistant_request",
+        call_sid: callId || null,
+        from: callerPhone || null,
+        businesses: names?.length ?? 0,
+        vocabulary: names ?? [],
+        first_message: firstMessage,
+      })
+    );
+  };
+
+  // The response is already built. Refresh Supabase vocabulary and write the
+  // request log only after Vapi has been answered.
+  try {
+    after(async () => {
+      if (needsRefresh) await refreshBusinessNames();
+      logRequest();
+    });
+  } catch {
+    if (needsRefresh) void refreshBusinessNames();
+    void Promise.resolve().then(logRequest);
+  }
+
+  return jsonResponse({ assistant });
+}
+
+async function handleAssistantRequestWithTimeout(
+  message: VapiMessage,
+  webhookUrl: string
+): Promise<Response> {
+  const firstMessage = firstMessageFor(new Date());
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<Response>((resolve) => {
+      timer = setTimeout(() => {
+        resolve(
+          jsonResponse({
+            assistant: assistantFor(
+              businessNamesCache?.names ?? null,
+              webhookUrl,
+              firstMessage
+            ),
+          })
+        );
+      }, ASSISTANT_TIMEOUT_MS);
+    });
+    return await Promise.race([
+      Promise.resolve().then(() =>
+        handleAssistantRequest(message, webhookUrl, firstMessage)
+      ),
+      timeout,
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 async function handleMatchBusiness(args: JsonMap, ctx: { callId: string; callerPhone: string }) {
@@ -586,6 +680,10 @@ export async function POST(req: Request) {
   const message = ((root.message ?? root) ?? {}) as VapiMessage;
   const type = text(message.type, 100);
 
+  if (type === "assistant-request") {
+    return handleAssistantRequestWithTimeout(message, webhookUrlFor(req));
+  }
+
   console.log(
     JSON.stringify({
       event: "voice_vapi_webhook",
@@ -594,7 +692,6 @@ export async function POST(req: Request) {
     })
   );
 
-  if (type === "assistant-request") return handleAssistantRequest(message, webhookUrlFor(req));
   if (type === "tool-calls") return handleToolCalls(message);
   if (type === "end-of-call-report") return handleEndOfCallReport(message);
 
