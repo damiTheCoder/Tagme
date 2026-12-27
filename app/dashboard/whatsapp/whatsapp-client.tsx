@@ -38,6 +38,10 @@ declare global {
 }
 
 type Status = "idle" | "connecting" | "saving" | "error" | "success";
+type SdkState = "loading" | "ready" | "failed";
+
+const SDK_LOAD_TIMEOUT_MS = 15_000;
+const LOGIN_TIMEOUT_MS = 120_000;
 
 type Props = {
   businessId: string;
@@ -108,15 +112,32 @@ export function WhatsAppConnect({
   const [status, setStatus] = useState<Status>("idle");
   const [message, setMessage] = useState("");
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
+  const [sdkState, setSdkState] = useState<SdkState>(
+    metaAppId ? "loading" : "failed"
+  );
+  const [sdkAttempt, setSdkAttempt] = useState(0);
 
   // Account IDs that may arrive from the SDK message event. They are only
   // hints: the server discovers everything from the access token.
   const hints = useRef<{ wabaId?: string; phoneNumberId?: string }>({});
   const submitting = useRef(false);
+  const loginTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearLoginTimer = useCallback(() => {
+    if (loginTimer.current) {
+      clearTimeout(loginTimer.current);
+      loginTimer.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => clearLoginTimer();
+  }, [clearLoginTimer]);
 
   const finishConnection = useCallback(
     async (accessToken: string) => {
       if (submitting.current) return;
+      clearLoginTimer();
       submitting.current = true;
       setStatus("saving");
       setMessage("Finishing setup with Meta…");
@@ -176,7 +197,7 @@ export function WhatsAppConnect({
         hints.current = {};
       }
     },
-    [businessId, router]
+    [businessId, clearLoginTimer, router]
   );
 
   // Load the Facebook JS SDK once, then initialise it for Facebook Login.
@@ -185,38 +206,95 @@ export function WhatsAppConnect({
       appId: metaAppId ? "present" : "missing",
       graphVersion,
       scopes: WHATSAPP_SCOPES,
+      origin: window.location.origin,
       // Retained for compatibility with existing environment variables. The
       // token flow does not use an Embedded Signup configuration ID.
       legacyConfigId: metaConfigId ? "present" : "missing",
     });
 
-    if (!metaAppId) return;
+    if (!metaAppId) {
+      setSdkState("failed");
+      return;
+    }
+
+    let cancelled = false;
+    let initialized = false;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+    const fail = (reason: string) => {
+      if (cancelled) return;
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      console.error("[whatsapp] Meta sign-in failed to load:", reason);
+      setSdkState("failed");
+      setStatus("error");
+      setMessage(
+        "Meta sign-in could not load. Disable any ad blocker or tracking protection for this page, then try again."
+      );
+    };
 
     const init = () => {
-      window.FB?.init({
-        appId: metaAppId,
-        cookie: true,
-        xfbml: true,
-        version: graphVersion,
-      });
+      if (cancelled || initialized || !window.FB) return;
+      initialized = true;
+      try {
+        window.FB.init({
+          appId: metaAppId,
+          cookie: true,
+          xfbml: true,
+          version: graphVersion,
+        });
+      } catch (error) {
+        initialized = false;
+        console.error("[whatsapp] Meta SDK init failed", error);
+        fail("init-failed");
+        return;
+      }
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      setSdkState("ready");
     };
 
     if (window.FB) {
       init();
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
 
     window.fbAsyncInit = init;
-    if (document.getElementById("facebook-jssdk")) return;
+    if (sdkAttempt > 0) {
+      document.getElementById("facebook-jssdk")?.remove();
+    }
 
-    const script = document.createElement("script");
-    script.id = "facebook-jssdk";
-    script.src = "https://connect.facebook.net/en_US/sdk.js";
-    script.async = true;
-    script.defer = true;
-    script.crossOrigin = "anonymous";
-    document.body.appendChild(script);
-  }, [metaAppId, metaConfigId, graphVersion]);
+    if (!document.getElementById("facebook-jssdk")) {
+      const script = document.createElement("script");
+      script.id = "facebook-jssdk";
+      script.src = "https://connect.facebook.net/en_US/sdk.js";
+      script.async = true;
+      script.defer = true;
+      script.crossOrigin = "anonymous";
+      script.onload = () => init();
+      script.onerror = () => fail("script-error");
+      document.body.appendChild(script);
+    }
+
+    timeoutId = setTimeout(() => {
+      if (!window.FB) {
+        fail("timeout");
+      } else {
+        init();
+      }
+    }, SDK_LOAD_TIMEOUT_MS);
+
+    return () => {
+      cancelled = true;
+      if (timeoutId) clearTimeout(timeoutId);
+    };
+  }, [metaAppId, metaConfigId, graphVersion, sdkAttempt]);
 
   // Some SDK configurations post WA_EMBEDDED_SIGNUP with the selected account.
   // We do not depend on it, but capturing the IDs lets the server skip a lookup.
@@ -290,6 +368,15 @@ export function WhatsAppConnect({
     return () => window.removeEventListener("message", onMessage);
   }, []);
 
+  function retryMetaSdk() {
+    clearLoginTimer();
+    hints.current = {};
+    setMessage("");
+    setStatus("idle");
+    setSdkState("loading");
+    setSdkAttempt((attempt) => attempt + 1);
+  }
+
   function startConnect() {
     if (!metaAppId) {
       setStatus("error");
@@ -298,9 +385,13 @@ export function WhatsAppConnect({
       );
       return;
     }
-    if (!window.FB) {
+    if (sdkState === "failed") {
+      retryMetaSdk();
+      return;
+    }
+    if (sdkState !== "ready" || !window.FB) {
       setStatus("error");
-      setMessage("Meta is still loading. Please try again in a moment.");
+      setMessage("Meta is still loading. Please wait a moment and try again.");
       return;
     }
 
@@ -308,6 +399,15 @@ export function WhatsAppConnect({
     setConfirmingDisconnect(false);
     setStatus("connecting");
     setMessage("Opening Meta…");
+    clearLoginTimer();
+    loginTimer.current = setTimeout(() => {
+      loginTimer.current = null;
+      hints.current = {};
+      setStatus("error");
+      setMessage(
+        "Meta sign-in timed out. Close the Meta window and try again."
+      );
+    }, LOGIN_TIMEOUT_MS);
 
     const options: Record<string, unknown> = {
       scope: WHATSAPP_SCOPES,
@@ -325,34 +425,53 @@ export function WhatsAppConnect({
       sends_redirect_uri: false,
     });
 
-    window.FB.login((response) => {
-      const auth = response.authResponse ?? null;
-      const accessToken = asId(auth?.accessToken);
+    try {
+      window.FB.login((response) => {
+        clearLoginTimer();
+        const auth = response.authResponse ?? null;
+        const accessToken = asId(auth?.accessToken);
 
-      console.log("WhatsApp Login Response:", {
-        status: response.status ?? null,
-        hasAccessToken: Boolean(accessToken),
-        grantedScopes: auth?.grantedScopes ?? null,
-      });
+        console.log("WhatsApp Login Response:", {
+          status: response.status ?? null,
+          hasAccessToken: Boolean(accessToken),
+          grantedScopes: auth?.grantedScopes ?? null,
+        });
 
-      if (auth?.grantedScopes) {
-        const granted = auth.grantedScopes.split(",").map((s) => s.trim());
-        const missing = WHATSAPP_SCOPES.split(",").filter(
-          (scope) => !granted.includes(scope)
-        );
-        if (missing.length > 0) {
-          console.warn("[whatsapp] Missing granted scopes:", missing);
+        if (!accessToken) {
+          if (response.status === "not_authorized") {
+            setStatus("error");
+            setMessage(
+              "Meta did not grant access to your WhatsApp Business account. Click Connect WhatsApp and approve all requested permissions."
+            );
+          } else {
+            setStatus("idle");
+            setMessage(
+              "Meta sign-in did not complete. If a popup was blocked, allow popups for this site and try again."
+            );
+          }
+          return;
         }
-      }
 
-      if (!accessToken) {
-        setStatus("idle");
-        setMessage("Signup was cancelled. You can try again any time.");
-        return;
-      }
+        if (auth?.grantedScopes) {
+          const granted = auth.grantedScopes.split(",").map((s) => s.trim());
+          const missing = WHATSAPP_SCOPES.split(",").filter(
+            (scope) => !granted.includes(scope)
+          );
+          if (missing.length > 0) {
+            console.warn("[whatsapp] Missing granted scopes:", missing);
+          }
+        }
 
-      void finishConnection(accessToken);
-    }, options);
+        void finishConnection(accessToken);
+      }, options);
+    } catch (error) {
+      clearLoginTimer();
+      console.error("[whatsapp] FB.login failed", error);
+      setStatus("error");
+      setMessage(
+        "Could not open Meta sign-in. Allow popups for this site and try again."
+      );
+    }
   }
 
   async function disconnect() {
@@ -394,6 +513,7 @@ export function WhatsAppConnect({
   }
 
   const busy = status === "connecting" || status === "saving";
+  const sdkLoading = sdkState === "loading";
   const tone =
     status === "error"
       ? "text-red-600 dark:text-red-400"
@@ -499,10 +619,10 @@ export function WhatsAppConnect({
             <Button
               size="lg"
               onClick={startConnect}
-              disabled={busy}
+              disabled={busy || sdkLoading}
               className="h-12 w-full bg-[#25D366] px-6 text-white hover:bg-[#1ebe5b] sm:w-auto"
             >
-              {busy ? (
+              {busy || sdkLoading ? (
                 <Loader2 className="animate-spin" />
               ) : (
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white">
@@ -513,7 +633,11 @@ export function WhatsAppConnect({
                 ? "Opening Meta…"
                 : status === "saving"
                   ? "Finishing setup…"
-                  : "Connect WhatsApp"}
+                  : sdkLoading
+                    ? "Loading Meta…"
+                    : sdkState === "failed"
+                      ? "Retry Meta sign-in"
+                      : "Connect WhatsApp"}
             </Button>
 
             <ol className="grid gap-3 sm:grid-cols-3">
@@ -559,8 +683,9 @@ export function WhatsAppConnect({
 
         {!connected && !message && (
           <p className={`mt-5 text-xs ${tone}`}>
-            You will be redirected to Meta to authorise Tagly. Nothing is
-            posted to your WhatsApp contacts.
+            {sdkLoading
+              ? "Loading secure Meta sign-in…"
+              : "You will be redirected to Meta to authorise Tagly. Nothing is posted to your WhatsApp contacts."}
           </p>
         )}
       </CardContent>
