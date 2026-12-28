@@ -267,8 +267,10 @@ function buildAssistant(
       endpointSensitivity: -0.3,
     },
     model: {
-      provider: "xai",
-      model: "grok-voice-3.0",
+      // Text LLM so Vapi delivers keypad (DTMF) entries as user messages.
+      // Speech-to-speech models never receive keypad input.
+      provider: "vapi",
+      model: "sapien",
       messages: [
         {
           role: "system",
