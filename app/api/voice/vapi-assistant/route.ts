@@ -116,7 +116,7 @@ function buildVapiInstructions(
     "",
     "Keypad input:",
     "- The greeting asks the caller to enter the 4-digit business code on their phone keypad and press # (pound).",
-    '- A keypad entry arrives as a user message like "User\'s Keypad Entry: 1234". Treat those digits as the caller\'s 4-digit code and call match_business immediately with voice_code set to those digits and transcript set to that entry.',
+    '- A keypad entry arrives as a user message like "User\'s Keypad Entry: 1234". Treat those digits as the caller\'s 4-digit code and call match_business immediately as your only action for that turn, before saying anything: put the four digits in voice_code and the full keypad entry in transcript. Never respond to a keypad entry without calling match_business.',
     "- Spoken 4-digit codes still work: if the caller says the code instead, call match_business with those digits the same way.",
     '- If a keypad entry has fewer than 4 digits, say: "Please enter all four digits, then press pound." and wait.',
     "- Once the 4-digit code matches a business AND the caller confirms the read-back, switch to normal voice conversation. Do not ask for keypad input again; take the order and all remaining details by voice.",
@@ -129,7 +129,7 @@ function buildVapiInstructions(
     '4. When the caller confirms (for example "yes", "correct" or "that\'s right"), say: "You\'re speaking to {business_name}. What would you like to order?" Then follow the catalog returned by match_business and keep replies short. From this point on use normal voice conversation and do not ask for keypad input again. Do not call match_business again for the same code unless the caller corrects it.',
     "5. If the caller says no or gives a different code, apologise briefly, ask the caller to enter the correct 4-digit code on the keypad and press pound (or say it), call match_business with the new code, and read the new code back before connecting.",
     '6. If match_business returns matched=false, do NOT read the code back or say "I heard ... is that right?". Instead say exactly: "Sorry, I couldn\'t find that code. Please say the four digits again." Wait for the caller to enter the four digits on the keypad and press pound, or say them, then call match_business again with the new code.',
-    "7. If the caller gives a business name instead of a code, say: \"Okay, one moment please...\" then call match_business with the spoken business name in transcript. Regardless of whether the name matched or not, say exactly: \"Okay. What's the business ID?\" and wait for the caller to enter the 4-digit code on the keypad and press pound, or say it. Do not mention whether the name lookup matched or failed; never tell the caller the name lookup failed. Then continue with the code-first flow above.",
+    "7. If the caller gives a business name instead of a code, call match_business immediately with the spoken business name in transcript. Regardless of whether the name matched or not, say exactly when the tool returns: \"Okay. What's the business ID?\" and wait for the caller to enter the 4-digit code on the keypad and press pound, or say it. Do not mention whether the name lookup matched or failed; never tell the caller the name lookup failed. Then continue with the code-first flow above.",
     "",
     "Special cases:",
     "- If the caller's first answer already contains a 4-digit code, treat the code as the primary lookup and call match_business with it.",
@@ -159,17 +159,8 @@ const MATCH_BUSINESS_TOOL = {
       content: "I'm still here, just a moment.",
       timingMilliseconds: 1500,
     },
-    // role:"system" keeps the model in control: Vapi passes this line to the
-    // model after the tool result and asks it to generate the follow-up.
-    // A default assistant-role request-complete would suppress the model turn.
-    // The actual digits live in the tool result's `say` field, so the line
-    // stays generic while keeping the read-back format explicit.
-    {
-      type: "request-complete",
-      role: "system",
-      content:
-        'The lookup finished. Read the "say" field in the tool result and say that exact line now, for example: "I heard 4-8-8-8, is that right?" Always answer the caller; never stay silent.',
-    },
+    // Deliberately no request-complete message: Vapi asks the model to write
+    // its own reply from the tool result, using the result's `say` field.
     {
       type: "request-failed",
       content: "Sorry, I had trouble looking that up. Could you say the code again?",
@@ -178,7 +169,7 @@ const MATCH_BUSINESS_TOOL = {
   function: {
     name: "match_business",
     description:
-      "Look up a business for the caller. First call with the spoken business name in transcript to run the name lookup; then call with the caller's 4-digit business ID in voice_code (from a keypad entry or spoken code; primary lookup) to load that business's catalog, prices, hours, policies and payment details.",
+      "Look up a business for the caller. Call this immediately when the caller enters a keypad code or says a 4-digit code: put the four digits in voice_code and the caller's message in transcript to load that business's catalog, prices, hours, policies and payment details. If the caller gives a spoken business name instead of a code, call it with the name in transcript to run the name lookup.",
     parameters: {
       type: "object",
       properties: {
@@ -258,6 +249,7 @@ function buildAssistant(
       enabled: true,
       timeoutSeconds: 0,
       delimiters: ["#"],
+      triggerResponseEnabled: true,
     },
     transcriber: {
       provider: "soniox",
