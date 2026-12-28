@@ -6,6 +6,13 @@ import { CheckCircle2, Loader2, Unplug } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { WhatsAppIcon } from "@/components/marketing/social-icons";
 
 type FBLoginResponse = {
@@ -130,6 +137,7 @@ export function WhatsAppConnect({
   const [status, setStatus] = useState<Status>("idle");
   const [message, setMessage] = useState("");
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
+  const [preConnectOpen, setPreConnectOpen] = useState(false);
   const [sdkState, setSdkState] = useState<SdkState>(
     metaAppId ? "loading" : "failed"
   );
@@ -734,6 +742,17 @@ export function WhatsAppConnect({
   }
 
   function startConnect() {
+    // Keep SDK retry/loading behaviour direct; only gate the ready signup
+    // launch behind the pre-connect checklist.
+    if (sdkState !== "ready") {
+      launchMetaLogin(metaConfigId ? "embedded" : "standard");
+      return;
+    }
+    setPreConnectOpen(true);
+  }
+
+  function continueConnect() {
+    setPreConnectOpen(false);
     launchMetaLogin(metaConfigId ? "embedded" : "standard");
   }
 
@@ -970,6 +989,46 @@ export function WhatsAppConnect({
           </p>
         )}
       </CardContent>
+
+      <Dialog open={preConnectOpen} onOpenChange={setPreConnectOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Before you connect WhatsApp</DialogTitle>
+            <DialogDescription>
+              You must have a WhatsApp Business Account (WABA) to connect.
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="list-disc space-y-2 pl-5 text-sm text-gray-600 dark:text-zinc-300">
+            <li>
+              If you already have one in Meta Business Suite, you can select it
+              during the next step.
+            </li>
+            <li>
+              If you don&apos;t have one yet, you will be able to create one
+              during Meta&apos;s onboarding flow.
+            </li>
+            <li>
+              If you are using an existing WhatsApp Business App number, make
+              sure it is NOT linked to any Facebook Page or Instagram account.
+              Unlink it first in WhatsApp Business App → Settings → Facebook and
+              Instagram, and in your Facebook Page → Settings → Linked accounts
+              → disconnect WhatsApp.
+            </li>
+          </ul>
+          <div className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPreConnectOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="button" onClick={continueConnect}>
+              Continue
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
