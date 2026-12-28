@@ -111,7 +111,7 @@ export function InstallPrompt() {
     }
   };
 
-  if (!mode) return null;
+  if (!mode || pathname.startsWith("/docs")) return null;
 
   const isDashboard = pathname.startsWith("/dashboard");
 
