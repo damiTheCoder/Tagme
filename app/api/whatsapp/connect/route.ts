@@ -8,10 +8,12 @@ const GRAPH_API = `https://graph.facebook.com/${GRAPH_VERSION}`;
 type AdminClient = ReturnType<typeof createAdminClient>;
 
 type ConnectBody = {
-  // Primary path: the short-lived user token returned by FB.login.
+  // Standard fallback path: the short-lived user token returned by FB.login.
   access_token?: unknown;
   accessToken?: unknown;
-  // Legacy Embedded Signup path.
+  // Embedded Signup / WhatsApp Coexistence path. Meta's WA_EMBEDDED_SIGNUP
+  // completion message supplies waba_id (the customer's messaging account ID)
+  // and phone_number_id; FB.login supplies the OAuth code.
   code?: unknown;
   waba_id?: unknown;
   phone_number_id?: unknown;
@@ -758,8 +760,11 @@ async function connectWithLoginToken(input: {
  * POST /api/whatsapp/connect
  *
  * Two entry points:
- * - `access_token` (primary): Facebook Login token, fully automated discovery.
- * - `code` (legacy): Embedded Signup OAuth code.
+ * - `code` (primary): Embedded Signup / WhatsApp Coexistence OAuth code. The
+ *   WA_EMBEDDED_SIGNUP completion event supplies waba_id (messaging account ID)
+ *   and phone_number_id, which are persisted on the business record.
+ * - `access_token` (fallback): standard Facebook Login token with automated
+ *   WABA and phone number discovery.
  */
 export async function POST(req: Request) {
   const user = await getCurrentUser();
@@ -819,14 +824,17 @@ export async function POST(req: Request) {
   }
 
   const supabase = createAdminClient();
+  const embeddedWabaId = text(body.waba_id);
+  const embeddedPhoneId =
+    text(body.phone_number_id) || text(body.phoneNumberId);
 
-  // Primary path: the dashboard sends the FB.login access token.
+  // Standard fallback path: the dashboard sends the FB.login access token.
   const loginToken = text(body.access_token) || text(body.accessToken);
   if (loginToken) {
     return connectWithLoginToken({
       loginToken,
-      hintWabaId: text(body.waba_id),
-      preferredPhoneId: text(body.phone_number_id) || text(body.phoneNumberId),
+      hintWabaId: embeddedWabaId,
+      preferredPhoneId: embeddedPhoneId,
       businessId: business.id,
       appId,
       appSecret,
@@ -834,7 +842,8 @@ export async function POST(req: Request) {
     });
   }
 
-  // Legacy path: Embedded Signup OAuth code.
+  // Embedded Signup path (WhatsApp Coexistence): exchange the OAuth code and
+  // persist the waba_id / phone_number_id from WA_EMBEDDED_SIGNUP.
   const code = text(body.code);
   if (!code) {
     return NextResponse.json(
@@ -842,6 +851,12 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
+
+  console.log("[whatsapp/connect] WA_EMBEDDED_SIGNUP completion", {
+    business_id: business.id,
+    waba_id: embeddedWabaId || null,
+    phone_number_id: embeddedPhoneId || null,
+  });
 
   // IMPORTANT: `redirect_uri` must NOT be sent. Embedded Signup issues the code
   // through the JS SDK, and passing a redirect_uri that does not byte-match the
@@ -904,7 +919,7 @@ export async function POST(req: Request) {
     );
   }
 
-  let wabaId = text(body.waba_id);
+  let wabaId = embeddedWabaId;
   if (!wabaId) {
     const discovery = await discoverWabaIds(
       codeToken,
@@ -933,7 +948,7 @@ export async function POST(req: Request) {
     wabaId,
     codeToken,
     business.id,
-    text(body.phone_number_id) || text(body.phoneNumberId)
+    embeddedPhoneId
   );
   if ("error" in phoneChoice) {
     return NextResponse.json(
