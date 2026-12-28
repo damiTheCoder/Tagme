@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -37,12 +38,17 @@ function isTopLinkActive(pathname: string, href: string): boolean {
 
 function Brand() {
   return (
-    <Link href="/docs" className="flex shrink-0 items-center gap-2.5">
-      <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#0866FF] text-[15px] font-bold leading-none text-white">
-        T
-      </span>
+    <Link href="/docs" className="flex shrink-0 items-center gap-1.5">
+      <Image
+        src="/tagly.png"
+        alt="Tagly"
+        width={576}
+        height={433}
+        priority
+        className="h-12 w-auto shrink-0 object-contain"
+      />
       <span className="text-[15px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-        Tagly <span className="font-normal text-zinc-500 dark:text-zinc-400">Docs</span>
+        Docs
       </span>
     </Link>
   );
@@ -265,11 +271,11 @@ export function DocsShell({
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="hidden h-9 w-44 items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50/70 px-3 text-left text-[13px] text-zinc-500 transition-colors hover:border-zinc-300 hover:bg-white hover:text-zinc-700 md:flex xl:w-60 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"
+              className="hidden h-9 w-44 items-center gap-2 rounded-lg bg-zinc-100/70 px-3 text-left text-[13px] text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-700 md:flex xl:w-60 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
             >
               <Search size={14} className="shrink-0" />
               <span className="flex-1 truncate">Search documentation</span>
-              <kbd className="hidden shrink-0 rounded border border-zinc-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-zinc-400 xl:inline dark:border-zinc-700 dark:bg-zinc-800">
+              <kbd className="hidden shrink-0 rounded bg-white/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400 xl:inline dark:bg-zinc-800">
                 ⌘K
               </kbd>
             </button>
@@ -277,7 +283,7 @@ export function DocsShell({
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Search documentation"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-zinc-200 text-zinc-600 hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-900 md:hidden dark:border-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:bg-zinc-900"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-zinc-100/70 text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 md:hidden dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
             >
               <Search size={16} />
             </button>
@@ -370,8 +376,8 @@ export function DocsShell({
             className="absolute inset-0 bg-zinc-950/40 backdrop-blur-[2px]"
             onClick={closeSearch}
           />
-          <div className="relative w-full max-w-xl overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-            <div className="flex items-center gap-3 border-b border-zinc-200 px-4 dark:border-zinc-800">
+          <div className="relative w-full max-w-xl overflow-hidden rounded-xl bg-white shadow-2xl dark:bg-zinc-900">
+            <div className="flex items-center gap-3 bg-zinc-100/70 px-4 dark:bg-zinc-800/50">
               <Search size={17} className="shrink-0 text-zinc-400" />
               <input
                 ref={inputRef}
@@ -382,7 +388,7 @@ export function DocsShell({
                 aria-label="Search documentation"
                 className="h-12 min-w-0 flex-1 bg-transparent text-[15px] text-zinc-900 outline-none placeholder:text-zinc-400 dark:text-zinc-100"
               />
-              <kbd className="hidden shrink-0 rounded border border-zinc-200 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400 sm:inline dark:border-zinc-700">
+              <kbd className="hidden shrink-0 rounded bg-white/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400 sm:inline dark:bg-zinc-900/70">
                 ESC
               </kbd>
             </div>
@@ -447,7 +453,7 @@ export function DocsShell({
               )}
             </div>
 
-            <div className="flex items-center justify-between border-t border-zinc-200 bg-zinc-50/70 px-4 py-2 text-[11px] text-zinc-400 dark:border-zinc-800 dark:bg-zinc-900/60">
+            <div className="flex items-center justify-between bg-zinc-100/70 px-4 py-2 text-[11px] text-zinc-400 dark:bg-zinc-800/50">
               <span className="flex items-center gap-1.5">
                 <BookOpen size={12} /> {searchDocs.length} pages indexed
               </span>

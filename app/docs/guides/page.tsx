@@ -114,13 +114,13 @@ export default function DocsGuidesPage() {
         {GUIDES.map((guide) => (
           <section
             key={guide.title}
-            className="flex flex-col rounded-lg border border-zinc-200 p-5 dark:border-zinc-800"
+            className="flex flex-col rounded-lg bg-zinc-100/70 p-5 dark:bg-zinc-900/70"
           >
             <h2 className="!mt-0 !border-0 !p-0 !text-[17px]">{guide.title}</h2>
             <p className="mt-2 text-[14px] leading-6 text-zinc-600 dark:text-zinc-400">
               {guide.description}
             </p>
-            <ul className="mt-4 space-y-1.5 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+            <ul className="mt-4 space-y-1.5">
               {guide.links.map((link) => (
                 <li key={link.href}>
                   <Link

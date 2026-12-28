@@ -349,8 +349,8 @@ export function CodeBlock({ code, language = "text" }: { code: string; language?
   }
 
   return (
-    <div className="my-5 overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50/80 dark:border-zinc-800 dark:bg-zinc-900/70">
-      <div className="flex items-center justify-between border-b border-zinc-200 bg-zinc-100/70 px-3 py-1.5 dark:border-zinc-800 dark:bg-zinc-900">
+    <div className="my-5 overflow-hidden rounded-lg bg-zinc-100/70 dark:bg-zinc-900/70">
+      <div className="flex items-center justify-between bg-zinc-200/50 px-3 py-1.5 dark:bg-zinc-800/60">
         <span className="font-mono text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
           {label}
         </span>
@@ -358,7 +358,7 @@ export function CodeBlock({ code, language = "text" }: { code: string; language?
           type="button"
           onClick={copy}
           aria-label={copied ? "Code copied" : "Copy code"}
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-200/70 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0866FF] dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-300/60 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0866FF] dark:text-zinc-400 dark:hover:bg-zinc-700/70 dark:hover:text-zinc-100"
         >
           {copied ? <Check size={13} className="text-emerald-600 dark:text-emerald-400" /> : <Copy size={13} />}
           {copied ? "Copied" : "Copy"}

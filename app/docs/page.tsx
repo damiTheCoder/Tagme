@@ -116,9 +116,9 @@ export default function DocsHomePage() {
               <Link
                 key={point.href}
                 href={point.href}
-                className="group flex flex-col rounded-lg border border-zinc-200 bg-white p-5 transition-colors hover:border-zinc-300 hover:bg-zinc-50/70 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-zinc-700 dark:hover:bg-zinc-900/50"
+                className="group flex flex-col rounded-lg bg-zinc-100/70 p-5 transition-colors hover:bg-zinc-200/60 dark:bg-zinc-900/70 dark:hover:bg-zinc-800/80"
               >
-                <span className="flex h-9 w-9 items-center justify-center rounded-md border border-zinc-200 bg-zinc-50 text-[#0866FF] dark:border-zinc-800 dark:bg-zinc-900 dark:text-[#6EA8FF]">
+                <span className="flex h-9 w-9 items-center justify-center rounded-md bg-zinc-200/70 text-[#0866FF] dark:bg-zinc-800 dark:text-[#6EA8FF]">
                   <Icon size={17} />
                 </span>
                 <span className="mt-4 text-[16px] font-semibold text-zinc-900 dark:text-zinc-100">
@@ -167,7 +167,7 @@ export default function DocsHomePage() {
             <li key={item.step} className="flex">
               <Link
                 href={item.href}
-                className="group flex w-full flex-col rounded-lg border border-zinc-200 bg-white p-4 transition-colors hover:border-[#0866FF]/40 hover:bg-blue-50/30 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-[#6EA8FF]/40 dark:hover:bg-blue-950/20"
+                className="group flex w-full flex-col rounded-lg bg-zinc-100/70 p-4 transition-colors hover:bg-zinc-200/60 dark:bg-zinc-900/70 dark:hover:bg-zinc-800/80"
               >
                 <span className="flex items-center justify-between">
                   <span className="font-mono text-[11px] font-medium text-zinc-400 dark:text-zinc-500">
@@ -198,7 +198,7 @@ export default function DocsHomePage() {
           <BookOpen size={14} />
           Browse the documentation
         </h2>
-        <div className="mt-4 grid gap-x-10 gap-y-1 border-t border-zinc-200 pt-2 md:grid-cols-2 dark:border-zinc-800">
+        <div className="mt-4 grid gap-3 md:grid-cols-2">
           {DOCS_NAV.map((section) => {
             const count = ALL_ARTICLES.filter(
               (article) => article.sectionId === section.id
@@ -207,7 +207,7 @@ export default function DocsHomePage() {
               <Link
                 key={section.id}
                 href={SECTION_HREFS[section.id] ?? "/docs"}
-                className="group flex items-center gap-3 border-b border-zinc-100 py-3.5 dark:border-zinc-800/80"
+                className="group flex items-center gap-3 rounded-lg bg-zinc-100/70 px-4 py-3.5 transition-colors hover:bg-zinc-200/60 dark:bg-zinc-900/70 dark:hover:bg-zinc-800/80"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block text-[14.5px] font-medium text-zinc-900 group-hover:text-[#0866FF] dark:text-zinc-100 dark:group-hover:text-[#6EA8FF]">
@@ -227,24 +227,24 @@ export default function DocsHomePage() {
         </div>
       </section>
 
-      <section className="mt-12 flex flex-wrap gap-3 border-t border-zinc-200 pt-8 text-[13.5px] dark:border-zinc-800">
+      <section className="mt-12 flex flex-wrap gap-3 text-[13.5px]">
         <Link
           href="/docs/guides"
-          className="inline-flex items-center gap-2 rounded-md border border-zinc-200 px-3 py-2 font-medium text-zinc-700 transition-colors hover:border-zinc-300 hover:text-zinc-900 dark:border-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:text-zinc-100"
+          className="inline-flex items-center gap-2 rounded-md bg-zinc-100/70 px-3 py-2 font-medium text-zinc-700 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 dark:bg-zinc-900/70 dark:text-zinc-300 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-100"
         >
           Task guides
           <ArrowRight size={14} />
         </Link>
         <Link
           href="/docs/api-reference/available-api-endpoints"
-          className="inline-flex items-center gap-2 rounded-md border border-zinc-200 px-3 py-2 font-medium text-zinc-700 transition-colors hover:border-zinc-300 hover:text-zinc-900 dark:border-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:text-zinc-100"
+          className="inline-flex items-center gap-2 rounded-md bg-zinc-100/70 px-3 py-2 font-medium text-zinc-700 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 dark:bg-zinc-900/70 dark:text-zinc-300 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-100"
         >
           <CreditCard size={14} />
           API reference
         </Link>
         <Link
           href="/docs/changelog"
-          className="inline-flex items-center gap-2 rounded-md border border-zinc-200 px-3 py-2 font-medium text-zinc-700 transition-colors hover:border-zinc-300 hover:text-zinc-900 dark:border-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:text-zinc-100"
+          className="inline-flex items-center gap-2 rounded-md bg-zinc-100/70 px-3 py-2 font-medium text-zinc-700 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 dark:bg-zinc-900/70 dark:text-zinc-300 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-100"
         >
           What is new
           <ArrowRight size={14} />

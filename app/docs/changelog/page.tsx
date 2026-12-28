@@ -109,11 +109,11 @@ export default function DocsChangelogPage() {
       title="Changelog"
       description="Verified platform capabilities and notable additions, recorded against the codebase rather than marketing announcements."
     >
-      <div className="space-y-10">
+      <div className="space-y-4">
         {ENTRIES.map((entry) => (
           <section
             key={entry.title}
-            className="border-l-2 border-zinc-200 pl-5 dark:border-zinc-800"
+            className="rounded-lg bg-zinc-100/70 p-5 dark:bg-zinc-900/70"
           >
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#0866FF] dark:text-[#6EA8FF]">
               {entry.label}

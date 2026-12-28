@@ -62,7 +62,7 @@ const markdownComponents = {
     return (
       <h2
         id={id}
-        className="group mt-10 scroll-mt-24 border-b border-zinc-100 pb-2 text-[22px] font-semibold tracking-tight text-zinc-900 first:mt-0 dark:border-zinc-800 dark:text-zinc-100"
+        className="group mt-10 scroll-mt-24 text-[22px] font-semibold tracking-tight text-zinc-900 first:mt-0 dark:text-zinc-100"
         {...rest}
       >
         {children}
@@ -151,7 +151,7 @@ const markdownComponents = {
   blockquote({ children, ...rest }: ComponentPropsWithoutRef<"blockquote">) {
     return (
       <blockquote
-        className="my-5 border-l-2 border-zinc-300 pl-4 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400 [&>p]:my-2"
+        className="my-5 rounded-lg bg-zinc-100/70 px-4 py-2 text-zinc-600 dark:bg-zinc-900/70 dark:text-zinc-400 [&>p]:my-2"
         {...rest}
       >
         {children}
@@ -163,7 +163,7 @@ const markdownComponents = {
   },
   table({ children, ...rest }: ComponentPropsWithoutRef<"table">) {
     return (
-      <div className="my-5 overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+      <div className="my-5 overflow-x-auto rounded-lg bg-zinc-100/60 dark:bg-zinc-900/60">
         <table className="w-full border-collapse text-left text-sm" {...rest}>
           {children}
         </table>
@@ -173,7 +173,7 @@ const markdownComponents = {
   thead({ children, ...rest }: ComponentPropsWithoutRef<"thead">) {
     return (
       <thead
-        className="border-b border-zinc-200 bg-zinc-50 text-xs uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-400"
+        className="bg-zinc-200/50 text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-800/60 dark:text-zinc-400"
         {...rest}
       >
         {children}
@@ -182,7 +182,7 @@ const markdownComponents = {
   },
   tbody({ children, ...rest }: ComponentPropsWithoutRef<"tbody">) {
     return (
-      <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800" {...rest}>
+      <tbody className="divide-y divide-zinc-200/60 dark:divide-zinc-800" {...rest}>
         {children}
       </tbody>
     );
@@ -190,7 +190,7 @@ const markdownComponents = {
   tr({ children, ...rest }: ComponentPropsWithoutRef<"tr">) {
     return (
       <tr
-        className="align-top transition-colors hover:bg-zinc-50/70 dark:hover:bg-zinc-900/40"
+        className="align-top transition-colors hover:bg-zinc-200/40 dark:hover:bg-zinc-800/50"
         {...rest}
       >
         {children}
@@ -240,7 +240,7 @@ const markdownComponents = {
     }
     return (
       <code
-        className="rounded border border-zinc-200 bg-zinc-100 px-1.5 py-0.5 font-mono text-[0.85em] text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+        className="rounded bg-zinc-200/70 px-1.5 py-0.5 font-mono text-[0.85em] text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200"
         {...rest}
       >
         {children}
@@ -264,31 +264,31 @@ const CALLOUT_STYLES: Record<
   { wrap: string; title: string; icon: ReactNode; defaultTitle: string }
 > = {
   info: {
-    wrap: "border-blue-200 bg-blue-50/60 dark:border-blue-900/70 dark:bg-blue-950/25",
+    wrap: "bg-blue-50/70 dark:bg-blue-950/30",
     title: "text-blue-900 dark:text-blue-200",
     icon: <Info size={16} className="text-blue-600 dark:text-blue-400" />,
     defaultTitle: "Good to know",
   },
   warning: {
-    wrap: "border-amber-200 bg-amber-50/70 dark:border-amber-900/70 dark:bg-amber-950/25",
+    wrap: "bg-amber-50/80 dark:bg-amber-950/30",
     title: "text-amber-900 dark:text-amber-200",
     icon: <AlertTriangle size={16} className="text-amber-600 dark:text-amber-400" />,
     defaultTitle: "Important",
   },
   note: {
-    wrap: "border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900/70",
+    wrap: "bg-zinc-100/70 dark:bg-zinc-900/70",
     title: "text-zinc-900 dark:text-zinc-100",
     icon: <Lightbulb size={16} className="text-zinc-500 dark:text-zinc-400" />,
     defaultTitle: "Note",
   },
   success: {
-    wrap: "border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/70 dark:bg-emerald-950/25",
+    wrap: "bg-emerald-50/80 dark:bg-emerald-950/30",
     title: "text-emerald-900 dark:text-emerald-200",
     icon: <CircleCheck size={16} className="text-emerald-600 dark:text-emerald-400" />,
     defaultTitle: "Confirmed",
   },
   danger: {
-    wrap: "border-red-200 bg-red-50/70 dark:border-red-900/70 dark:bg-red-950/25",
+    wrap: "bg-red-50/80 dark:bg-red-950/30",
     title: "text-red-900 dark:text-red-200",
     icon: <ShieldAlert size={16} className="text-red-600 dark:text-red-400" />,
     defaultTitle: "Warning",
@@ -306,7 +306,7 @@ function Callout({
 }) {
   const style = CALLOUT_STYLES[type];
   return (
-    <div className={`my-6 rounded-lg border px-4 py-3.5 ${style.wrap}`}>
+    <div className={`my-6 rounded-lg px-4 py-3.5 ${style.wrap}`}>
       <div className="flex gap-2.5">
         <span className="mt-0.5 shrink-0">{style.icon}</span>
         <div className="min-w-0 flex-1">

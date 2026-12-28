@@ -11,26 +11,26 @@ const STATUS_META: Record<
   available: {
     label: "Available",
     badge:
-      "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/70 dark:bg-emerald-950/40 dark:text-emerald-300",
-    note: "border-emerald-200 bg-emerald-50/60 text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/25 dark:text-emerald-100",
+      "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
+    note: "bg-emerald-50/70 text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-100",
   },
   partial: {
     label: "Partially implemented",
     badge:
-      "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/70 dark:bg-amber-950/40 dark:text-amber-300",
-    note: "border-amber-200 bg-amber-50/70 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/25 dark:text-amber-100",
+      "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
+    note: "bg-amber-50/80 text-amber-900 dark:bg-amber-950/30 dark:text-amber-100",
   },
   "not-implemented": {
     label: "Not implemented",
     badge:
-      "border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
-    note: "border-zinc-300 bg-zinc-50 text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900/70 dark:text-zinc-200",
+      "bg-zinc-200/80 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
+    note: "bg-zinc-100/70 text-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-200",
   },
   internal: {
     label: "Internal",
     badge:
-      "border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400",
-    note: "border-zinc-200 bg-zinc-50 text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-300",
+      "bg-zinc-200/80 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400",
+    note: "bg-zinc-100/70 text-zinc-700 dark:bg-zinc-900/70 dark:text-zinc-300",
   },
 };
 
@@ -39,7 +39,7 @@ export function StatusBadge({ status }: { status?: DocStatus }) {
   const meta = STATUS_META[status];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${meta.badge}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${meta.badge}`}
     >
       <span
         aria-hidden
@@ -103,7 +103,7 @@ export function StatusNotice({
   if (!status || !note) return null;
   const meta = STATUS_META[status];
   return (
-    <div className={`mt-5 rounded-lg border px-4 py-3 text-sm leading-6 ${meta.note}`}>
+    <div className={`mt-5 rounded-lg px-4 py-3 text-sm leading-6 ${meta.note}`}>
       <span className="font-semibold">{meta.label}: </span>
       {note}
     </div>
@@ -191,12 +191,12 @@ export function PageFrame({
           {(prev || next) && (
             <nav
               aria-label="Article navigation"
-              className="mt-14 grid gap-3 border-t border-zinc-200 pt-6 sm:grid-cols-2 dark:border-zinc-800"
+              className="mt-14 grid gap-3 sm:grid-cols-2"
             >
               {prev ? (
                 <Link
                   href={prev.href}
-                  className="group flex flex-col gap-1 rounded-lg border border-zinc-200 px-4 py-3 transition-colors hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:border-zinc-700 dark:hover:bg-zinc-900/60"
+                  className="group flex flex-col gap-1 rounded-lg bg-zinc-100/70 px-4 py-3 transition-colors hover:bg-zinc-200/60 dark:bg-zinc-900/70 dark:hover:bg-zinc-800/80"
                 >
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
                     <ArrowLeft size={13} className="transition-transform group-hover:-translate-x-0.5" />
@@ -212,7 +212,7 @@ export function PageFrame({
               {next && (
                 <Link
                   href={next.href}
-                  className="group flex flex-col gap-1 rounded-lg border border-zinc-200 px-4 py-3 text-right transition-colors hover:border-zinc-300 hover:bg-zinc-50 sm:col-start-2 dark:border-zinc-800 dark:hover:border-zinc-700 dark:hover:bg-zinc-900/60"
+                  className="group flex flex-col gap-1 rounded-lg bg-zinc-100/70 px-4 py-3 text-right transition-colors hover:bg-zinc-200/60 sm:col-start-2 dark:bg-zinc-900/70 dark:hover:bg-zinc-800/80"
                 >
                   <span className="inline-flex items-center justify-end gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
                     Next
