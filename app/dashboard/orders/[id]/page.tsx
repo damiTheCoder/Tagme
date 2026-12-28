@@ -146,6 +146,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                 href={`https://wa.me/${customerPhone.replace(/\D/g, "")}`}
                 target="_blank"
                 rel="noreferrer"
+                className="block"
               >
                 <Button className="w-full">
                   <MessageCircle size={16} /> Message on WhatsApp
