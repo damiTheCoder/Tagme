@@ -212,7 +212,9 @@ All comparisons are constant-time. If `BACHS_WEBHOOK_SECRET` is unset, every req
 
 `GET /api/webhooks/meta` compares the trimmed `hub.verify_token` query value with the trimmed `META_VERIFY_TOKEN` environment variable. When `hub.mode` is `subscribe` and the tokens match, the route responds with the `hub.challenge` value as `text/plain` and status `200`. Anything else returns `403 { "ok": false, "error": "Verification failed." }`.
 
-`POST /api/webhooks/meta` does **not** verify `X-Hub-Signature-256` or any other signature. It accepts the request body and always responds `{ "received": true }`. Interactive `nfm_reply` messages from the order-summary Flow are passed to `handleOrderFlowCompletion` (the same handler as `POST /api/whatsapp/flow-complete`) without waiting for the result.
+`POST /api/webhooks/meta` verifies `X-Hub-Signature-256` against the exact raw request body using HMAC-SHA256 and `META_APP_SECRET`. A missing, malformed or mismatched signature returns `401 { "ok": false, "error": "Invalid signature." }` with `Cache-Control: no-store` before any webhook processing. If `META_APP_SECRET` is not configured, the route fails closed with `500 { "ok": false, "error": "Webhook verification misconfigured." }`. Only after a valid signature is the body parsed as JSON; interactive `nfm_reply` messages from the order-summary Flow are then passed to `handleOrderFlowCompletion` (the same handler as `POST /api/whatsapp/flow-complete`) without waiting for the result.
+
+Meta's production subscription is the Node-RED relay `POST /webhook`, which performs the same HMAC-SHA256 verification using `META_APP_SECRET` before processing or forwarding events. Node-RED's `GET /webhook` challenge check accepts `WA_VERIFY_TOKEN` (Render) and falls back to `META_VERIFY_TOKEN`; set both to the same Meta verify token if both endpoints are used. Node-RED-to-Tagly forwarding continues to use `Authorization: Bearer ${TAGLY_SECRET}`.
 
 ## Deliberately unauthenticated routes
 
@@ -233,7 +235,9 @@ Only the names matter for authentication; never commit values.
 | `TAGLY_SECRET_PREVIOUS` | Optional previous relay secret during rotation |
 | `PUSH_SEND_SECRET` | Bearer secret for `/api/push/send` |
 | `BACHS_WEBHOOK_SECRET` | Verifying Bachs webhook signatures |
-| `META_VERIFY_TOKEN` | Meta webhook verification challenge |
+| `META_VERIFY_TOKEN` | Meta webhook verification challenge (Next.js route) |
+| `META_APP_SECRET` | Verifying Meta `X-Hub-Signature-256` on `POST` webhooks (Next.js and Node-RED) |
+| `WA_VERIFY_TOKEN` | Meta webhook verification challenge (Node-RED `GET /webhook`; Node-RED also falls back to `META_VERIFY_TOKEN`) |
 
 ## Related
 
@@ -250,7 +254,7 @@ Tagly has four inbound webhook families: Meta's WhatsApp webhook, Bachs payment 
 | Provider | Endpoint | Verification | Acknowledgement |
 | --- | --- | --- | --- |
 | Meta | `GET /api/webhooks/meta` | `hub.verify_token` equals `META_VERIFY_TOKEN` | `200` with the challenge text |
-| Meta | `POST /api/webhooks/meta` | None | Always `200 { "received": true }` |
+| Meta | `POST /api/webhooks/meta` | HMAC-SHA256 `X-Hub-Signature-256` with `META_APP_SECRET` | `401`/`500` before processing; otherwise `200 { "received": true }` |
 | Bachs | `POST /api/webhooks/bachs` | HMAC-SHA256 signature headers | `401` on bad signature; otherwise always `200 { "received": true }` |
 | OPay (stub) | `POST /api/webhooks/opay` | None | `200 { "ok": true }` or a validation/DB error |
 | Vapi | `POST /api/voice/vapi-assistant` | None (header ignored) | Event-specific JSON, always `200` except invalid JSON (`400`) |
@@ -273,17 +277,18 @@ The route accepts the request only when `hub.mode` is exactly `subscribe`, `hub.
 
 `POST /api/webhooks/meta`:
 
-1. Parses the body as JSON; a parse failure still returns `{ "received": true }`.
-2. Reads only the first entry and first change: `entry[0].changes[0].value`.
-3. Requires `object === "whatsapp_business_account"` and a non-empty `messages` array; otherwise it returns `{ "received": true }`.
-4. If the first message is an interactive `nfm_reply` with `response_json`, calls `handleOrderFlowCompletion` with the sender, `metadata.phone_number_id`, response JSON and message ID, then returns `{ "received": true }` without waiting.
-5. Takes the first message's `from` and text:
+1. Reads the raw request body bytes and verifies `X-Hub-Signature-256: sha256=<hex>` with HMAC-SHA256 using `META_APP_SECRET`. Missing, malformed or mismatched signatures get `401`; a missing app secret gets `500`. Verification happens before JSON parsing or any event handling.
+2. Parses the verified body as JSON; a parse failure still returns `{ "received": true }`.
+3. Reads only the first entry and first change: `entry[0].changes[0].value`.
+4. Requires `object === "whatsapp_business_account"` and a non-empty `messages` array; otherwise it returns `{ "received": true }`.
+5. If the first message is an interactive `nfm_reply` with `response_json`, calls `handleOrderFlowCompletion` with the sender, `metadata.phone_number_id`, response JSON and message ID, then returns `{ "received": true }` without waiting.
+6. Takes the first message's `from` and text:
    - for text messages, `text.body`;
    - for interactive reply messages, `interactive.button_reply.id` or `interactive.list_reply.id`, rewritten locally as `[User clicked: <replyId>]`.
-6. Takes `metadata.phone_number_id` from the same `value` object.
-7. If a sender and text were found, fires a `fetch` to `/api/process-whatsapp` on the same origin with `{ from, text, phoneNumberId }` and does not wait for the result.
+7. Takes `metadata.phone_number_id` from the same `value` object.
+8. If a sender and text were found, fires a `fetch` to `/api/process-whatsapp` on the same origin with `{ from, text, phoneNumberId }` and does not wait for the result.
 
-The handler always responds `{ "received": true }`, including when the forwarded request fails. There is no signature verification, no status-call handling, no media handling, and no retry or queue if the fire-and-forget call fails.
+For valid signed requests the handler responds `{ "received": true }`, including when the forwarded request fails. There is no status-call handling, no media handling, and no retry or queue if the fire-and-forget call fails.
 
 :::warning[Legacy path]
 The production WhatsApp flow is the Node-RED relay calling `GET /api/channel-account` and `POST /api/channel-message`. `POST /api/webhooks/meta` is a legacy receiver that forwards to `/api/process-whatsapp`, which has its own hardcoded fallback business. See [Receiving messages](/docs/whatsapp-integration/receiving-messages) and [Message delivery problems](/docs/troubleshooting/message-delivery-problems).

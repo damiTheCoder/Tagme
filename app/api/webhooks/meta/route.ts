@@ -4,6 +4,10 @@ import {
   handleTaglyAdminInbound,
   isTaglyAdminPhoneNumber,
 } from "@/lib/whatsapp/tagly-admin";
+import {
+  META_SIGNATURE_HEADER,
+  verifyMetaWebhookSignature,
+} from "@/lib/whatsapp/webhook-signature";
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -23,9 +27,31 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   console.log("[meta webhook] POST hit", new Date().toISOString());
+
+  const rawBody = Buffer.from(await req.arrayBuffer());
+  const signature = verifyMetaWebhookSignature(
+    rawBody,
+    req.headers.get(META_SIGNATURE_HEADER),
+    process.env.META_APP_SECRET
+  );
+  if (!signature.ok) {
+    if (signature.reason === "missing_secret") {
+      console.error("[meta webhook] META_APP_SECRET is not set — rejecting webhook");
+      return NextResponse.json(
+        { ok: false, error: "Webhook verification misconfigured." },
+        { status: 500, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    console.warn("[meta webhook] rejected", { reason: signature.reason });
+    return NextResponse.json(
+      { ok: false, error: "Invalid signature." },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   let body: unknown;
   try {
-    body = await req.json();
+    body = JSON.parse(rawBody.toString("utf8"));
   } catch {
     return NextResponse.json({ received: true });
   }

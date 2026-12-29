@@ -4,7 +4,7 @@
     "type": "tab",
     "label": "Tagly WhatsApp Relay",
     "disabled": false,
-    "info": "Native Meta WhatsApp relay. No RedBot. GET /webhook verifies Meta; POST /webhook ACKs and relays to Tagly, then sends the reply via Graph API. POST /order-update sends owner-approved order status messages to customers.",
+    "info": "Native Meta WhatsApp relay. No RedBot. GET /webhook verifies Meta; POST /webhook verifies X-Hub-Signature-256 (META_APP_SECRET), ACKs and relays to Tagly, then sends the reply via Graph API. POST /order-update sends owner-approved order status messages to customers.",
     "env": []
   },
   {
@@ -39,7 +39,7 @@
     "type": "function",
     "z": "tagly-wa-tab",
     "name": "Check hub.verify_token",
-    "func": "const q = (msg.req && msg.req.query) ? msg.req.query : {};\nconst mode = q[\"hub.mode\"];\nconst token = q[\"hub.verify_token\"];\nconst challenge = q[\"hub.challenge\"];\nconst expected = env.get(\"WA_VERIFY_TOKEN\");\n\nif (mode === \"subscribe\" && expected && token === expected) {\n  msg.statusCode = 200;\n  msg.headers = { \"Content-Type\": \"text/plain\" };\n  msg.payload = challenge || \"\";\n} else {\n  msg.statusCode = 403;\n  msg.headers = { \"Content-Type\": \"text/plain\" };\n  msg.payload = \"Forbidden\";\n}\nreturn msg;\n",
+    "func": "const q = (msg.req && msg.req.query) ? msg.req.query : {};\nconst mode = q[\"hub.mode\"];\nconst token = q[\"hub.verify_token\"];\nconst challenge = q[\"hub.challenge\"];\nconst expected = env.get(\"WA_VERIFY_TOKEN\") || env.get(\"META_VERIFY_TOKEN\");\n\nif (mode === \"subscribe\" && expected && token === expected) {\n  msg.statusCode = 200;\n  msg.headers = { \"Content-Type\": \"text/plain\" };\n  msg.payload = challenge || \"\";\n} else {\n  msg.statusCode = 403;\n  msg.headers = { \"Content-Type\": \"text/plain\" };\n  msg.payload = \"Forbidden\";\n}\nreturn msg;\n",
     "outputs": 1,
     "timeout": "",
     "noerr": 0,
@@ -78,9 +78,49 @@
     "y": 220,
     "wires": [
       [
+        "verify-sig-fn"
+      ]
+    ],
+    "skipBodyParsing": true
+  },
+  {
+    "id": "verify-sig-fn",
+    "type": "function",
+    "z": "tagly-wa-tab",
+    "name": "Verify Meta signature",
+    "func": "// Verify Meta's X-Hub-Signature-256 header against the raw POST body.\n// The HTTP In node has skipBodyParsing enabled, so msg.payload is a Buffer.\nconst raw = msg.payload;\nconst respond = (statusCode, payload) => ({\n  res: msg.res,\n  statusCode,\n  headers: { \"Content-Type\": \"text/plain\", \"Cache-Control\": \"no-store\" },\n  payload\n});\n\nif (!Buffer.isBuffer(raw)) {\n  node.error(\"[relay] raw webhook body unavailable - enable raw body parsing on POST /webhook\");\n  return [respond(500, \"Webhook verification misconfigured\"), null];\n}\n\nconst secret = String(env.get(\"META_APP_SECRET\") || \"\")\n  .trim()\n  .replace(/^[\"']+|[\"']+$/g, \"\");\nif (!secret) {\n  node.error(\"[relay] META_APP_SECRET is not set - rejecting webhook\");\n  return [respond(500, \"Webhook verification misconfigured\"), null];\n}\n\nconst headers = (msg.req && msg.req.headers) || {};\nlet signature = headers[\"x-hub-signature-256\"];\nif (Array.isArray(signature)) signature = signature[0];\nsignature = typeof signature === \"string\" ? signature.trim() : \"\";\n\nif (!signature) {\n  node.warn(\"[relay] webhook rejected: missing X-Hub-Signature-256\");\n  return [respond(401, \"Invalid signature\"), null];\n}\n\nconst match = /^sha256=([0-9a-f]{64})$/i.exec(signature);\nif (!match) {\n  node.warn(\"[relay] webhook rejected: malformed X-Hub-Signature-256\");\n  return [respond(401, \"Invalid signature\"), null];\n}\n\nconst provided = Buffer.from(match[1], \"hex\");\nconst expected = crypto.createHmac(\"sha256\", secret).update(raw).digest();\nif (provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected)) {\n  node.warn(\"[relay] webhook rejected: signature mismatch\");\n  return [respond(401, \"Invalid signature\"), null];\n}\n\nlet body;\ntry {\n  body = JSON.parse(raw.toString(\"utf8\"));\n} catch (error) {\n  node.warn(\"[relay] webhook rejected: invalid JSON after valid signature\");\n  return [respond(400, \"Invalid payload\"), null];\n}\n\nreturn [null, { ...msg, payload: body }];\n",
+    "outputs": 2,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [
+      {
+        "var": "crypto",
+        "module": "crypto"
+      }
+    ],
+    "x": 380,
+    "y": 220,
+    "wires": [
+      [
+        "verify-reject-out"
+      ],
+      [
         "normalize-fn"
       ]
     ]
+  },
+  {
+    "id": "verify-reject-out",
+    "type": "http response",
+    "z": "tagly-wa-tab",
+    "name": "Signature rejected response",
+    "statusCode": "",
+    "headers": {},
+    "x": 700,
+    "y": 140,
+    "wires": []
   },
   {
     "id": "normalize-fn",

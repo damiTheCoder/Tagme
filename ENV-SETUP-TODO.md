@@ -41,7 +41,9 @@
 
 | Key | Notes | Status |
 | --- | --- | --- |
-| `META_VERIFY_TOKEN` | webhook verification token you choose | [ ] |
+| `META_VERIFY_TOKEN` | long random webhook verification token for Next.js; never use the example placeholder | [ ] |
+| `WA_VERIFY_TOKEN` | Node-RED Render verify token; set equal to `META_VERIFY_TOKEN` | [ ] |
+| `META_APP_SECRET` | Meta App Secret; required on Vercel and the Node-RED Render service for `X-Hub-Signature-256` verification | [ ] |
 
 ## Database
 

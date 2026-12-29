@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test": "node --test tests/*.test.mjs",
     "voice": "node voice-server/server.mjs",
     "whatsapp:setup-flow": "node scripts/setup-whatsapp-order-flow.mjs",
     "whatsapp:setup-templates": "node scripts/setup-tagly-whatsapp-templates.mjs"

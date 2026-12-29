@@ -17,6 +17,9 @@ services:
         value: 22.23.5
       - key: WA_VERIFY_TOKEN
         sync: false
+      # Meta App Secret used to verify X-Hub-Signature-256 on POST /webhook.
+      - key: META_APP_SECRET
+        sync: false
       - key: TAGLY_API_URL
         value: https://www.usetagly.link
       - key: TAGLY_SECRET

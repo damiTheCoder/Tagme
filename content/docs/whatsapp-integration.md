@@ -676,13 +676,14 @@ Interactive and carousel payloads are also persisted in the assistant message's 
 
 `POST /api/webhooks/meta`:
 
+- Verifies `X-Hub-Signature-256` as HMAC-SHA256 of the raw request body using `META_APP_SECRET` before parsing or processing. Missing or invalid signatures return `401`; a missing app secret returns `500`.
 - Reads only the first message in `entry[0].changes[0].value.messages`.
 - Accepts text messages and interactive reply IDs (stored as `[User clicked: <id>]`).
 - Reads `metadata.phone_number_id`.
 - Forwards `{ from, text, phoneNumberId }` asynchronously to `/api/process-whatsapp`.
-- Always responds `{ "received": true }`.
+- Responds `{ "received": true }` after signature verification.
 
-The route does not verify `X-Hub-Signature-256` in this codebase.
+The Node-RED relay `POST /webhook` (Meta's primary callback) enforces the same `X-Hub-Signature-256` check with `META_APP_SECRET` before processing or forwarding. Node-RED's `GET /webhook` verification uses `WA_VERIFY_TOKEN` and falls back to `META_VERIFY_TOKEN`; keep them set to the same Meta verify token if both endpoints are configured. Node-RED forwards to Tagly with `Authorization: Bearer ${TAGLY_SECRET}`.
 
 `/api/process-whatsapp` is the legacy handler. It resolves the business by `phone_number_id`, but if that fails it falls back to a hardcoded business ID. Its AI call uses a simpler web tool set and direct Graph API sends. Its button handling includes `select_product_*`, `qty_1`, `qty_2`, `qty_custom`, `pay_now` and `cancel`; `pay_now` replies "Payment link coming soon. Thank you!" rather than creating a charge. When no business can be resolved it replies "Sorry, something went wrong." It relies on `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_TOKEN` environment fallbacks for sending.
 
@@ -847,13 +848,12 @@ Tagly returns replies to the relay; delivery is the relay's job.
 ## Legacy webhook checks
 
 - `GET /api/webhooks/meta` returns the challenge only when `META_VERIFY_TOKEN` matches Meta's configured verify token. A mismatch returns `403`.
-- `POST /api/webhooks/meta` always returns `{ "received": true }` even when downstream handling fails, so errors must be read from server logs.
+- `POST /api/webhooks/meta` rejects missing or invalid `X-Hub-Signature-256` headers with `401` before processing. For valid signed requests it returns `{ "received": true }` even when downstream handling fails, so errors must be read from server logs.
 - The legacy handler's `pay_now` tap replies "Payment link coming soon. Thank you!" and does not start a payment. This is expected for the legacy path, not a Bachs outage.
 
 ## Known limitations
 
 - No template messages, so the relay cannot re-open a lapsed conversation with a template.
-- No signature verification on the Meta webhook route.
 - No multi-number management.
 - Rate limits are in-memory and reset when a server instance restarts.
 
