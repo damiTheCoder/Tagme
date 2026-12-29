@@ -369,7 +369,7 @@ Because the order goes through `createPendingOrder`, the same free-plan quota, s
 The Vapi assistant uses the same `submit_order` tool twice per voice order:
 
 1. After collecting the items, quantities, delivery address, callback phone and caller name, the assistant calls `submit_order` without `customer_whatsapp`. The tool creates the pending order with `meta_message_id = voice:<call_sid>` and returns `delivered: false` — **no payment link or WhatsApp message is sent during the call**.
-2. After the first `submit_order` succeeds, the assistant says exactly: **"Please type your WhatsApp number so I can send you the payment link."** The number is captured either from the Soniox speech transcript or from a keypad entry (`User's Keypad Entry: …`). Spoken digits are converted into a phone number and keypad labels are stripped.
+2. After the first `submit_order` succeeds, the assistant says exactly: **"Please tell me your WhatsApp number, or enter it on your keypad and press pound."** The number is captured either from the Soniox speech transcript or from a keypad entry (`User's Keypad Entry: …`). Spoken digits are converted into a phone number and keypad labels are stripped.
 3. The assistant calls `submit_order` again with the same order details plus `customer_whatsapp` (digits, optionally with country code). `finalizeVoiceOrder` is idempotent on the call SID, updates `orders.customer_whatsapp`, and still returns `delivered: false`. No third call is needed.
 4. If the caller refuses, the assistant skips the second call and the backend falls back to the callback/caller phone stored on the customer row.
 

@@ -71,7 +71,9 @@ const TEMPLATES = [
             type: "URL",
             text: "Pay Now",
             url: REDIRECT_BASE,
-            example: ["https://paystack.com/pay/example"],
+            // Match the runtime send payload: URL button variables are
+            // percent-encoded because this variable is appended after ?to=.
+            example: [encodeURIComponent("https://paystack.com/pay/example")],
           },
         ],
       },

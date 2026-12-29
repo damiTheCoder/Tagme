@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { handleOrderFlowCompletion } from "@/lib/whatsapp/order-flow";
 import {
   handleTaglyAdminInbound,
@@ -84,13 +84,16 @@ export async function POST(req: Request) {
         : typeof msg?.interactive?.nfm_reply?.response_json === "string"
           ? msg.interactive.nfm_reply.response_json
           : "";
-    void handleTaglyAdminInbound({
-      senderId: from,
-      senderName,
-      message: bodyText,
-      messageId: typeof msg?.id === "string" ? msg.id : null,
-    })
-      .then((result) => {
+    // Use Next's after() so template sending survives after the webhook ACK
+    // in serverless deployments instead of being cut off by the runtime.
+    after(async () => {
+      try {
+        const result = await handleTaglyAdminInbound({
+          senderId: from,
+          senderName,
+          message: bodyText,
+          messageId: typeof msg?.id === "string" ? msg.id : null,
+        });
         console.log(
           JSON.stringify({
             event: "meta_webhook_tagly_admin",
@@ -103,13 +106,13 @@ export async function POST(req: Request) {
             error: result.error ?? null,
           })
         );
-      })
-      .catch((error) => {
+      } catch (error) {
         console.error(
           "[meta webhook] tagly admin inbound failed",
           error instanceof Error ? error.message : error
         );
-      });
+      }
+    });
     return NextResponse.json({ received: true });
   }
 

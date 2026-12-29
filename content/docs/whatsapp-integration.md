@@ -361,7 +361,7 @@ Tagly uses a small, fixed set of WhatsApp Utility templates. Two live on the **T
 | `tagly_order_pay` | `en_US` | `UTILITY` | Body `Your order at {{1}} is ready. Total: {{2}}. Tap below to pay.` plus URL button **Pay Now** |
 | `tagly_redirect_vendor` | `en_US` | `UTILITY` | Body `Please chat {{1}} directly at {{2}} to continue your order.` |
 
-- `tagly_order_pay`: `{{1}}` = business name, `{{2}}` = formatted order total (for example `NGN 5,000`). Meta only permits one variable appended to a fixed URL base, so the **Pay Now** button URL is `https://www.usetagly.link/api/payments/redirect?to={{1}}`. At send time the button parameter is the percent-encoded Paystack/Flutterwave payment URL. `/api/payments/redirect` only redirects to URLs that already exist in `orders.payment_link`, so it cannot be used as an open redirect. Creation samples: `DamiCo`, `NGN 5,000`, `https://paystack.com/pay/example`.
+- `tagly_order_pay`: `{{1}}` = business name, `{{2}}` = formatted order total (for example `NGN 5,000`). Meta only permits one variable appended to a fixed URL base, so the **Pay Now** button URL is `https://www.usetagly.link/api/payments/redirect?to={{1}}`. At send time the button parameter is the percent-encoded Paystack/Flutterwave payment URL. `/api/payments/redirect` only redirects to URLs that already exist in `orders.payment_link`, so it cannot be used as an open redirect. Creation samples: `DamiCo`, `NGN 5,000`, and the percent-encoded payment URL `https%3A%2F%2Fpaystack.com%2Fpay%2Fexample`.
 - `tagly_redirect_vendor`: `{{1}}` = business name, `{{2}}` = vendor WhatsApp number. Creation samples: `DamiCo`, `+2349168961220`.
 
 Create or check both templates with:
@@ -539,7 +539,7 @@ The Tagly admin WhatsApp number is not a vendor WABA and never runs the business
 `handleTaglyAdminInbound` (`lib/whatsapp/tagly-admin.ts`):
 
 1. Matches the sender's normalized phone against `customers.phone_normalized` and `orders.customer_whatsapp`.
-2. Loads the latest order and checks that its status is active — `awaiting_payment`, `pending`, `approved`, `paid` (declined and cancelled orders are skipped).
+2. Loads the newest active order — `awaiting_payment`, `pending`, `approved`, `paid` (declined and cancelled orders are skipped).
 3. Resolves the vendor's WhatsApp number from `businesses.whatsapp_display_phone_number`, fetching `display_phone_number` from Meta with the vendor's stored token if needed (connect also stores it during onboarding), with the business phone as fallback.
 4. Sends `tagly_redirect_vendor` from the Tagly admin number. If the template is still pending or unavailable, it sends a plain-text redirect from the Tagly admin number because the customer just messaged us (open 24-hour window).
 5. Logs `tagly_admin_redirect_sent` / `channel_message_tagly_admin` with the order and message IDs.

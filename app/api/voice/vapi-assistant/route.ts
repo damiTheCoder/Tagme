@@ -142,7 +142,7 @@ function buildVapiInstructions(
         : "No businesses are available right now; apologise warmly and end the call politely.",
     "Once the caller has confirmed the code and match_business has returned the catalog, follow the business instructions and pass its business_id when calling submit_order.",
     "If the caller wants to order, confirm each item and quantity, then collect: delivery address, callback phone number, and the caller's name, then call submit_order once WITHOUT customer_whatsapp. Do not ask for the WhatsApp number before this first submit_order call.",
-    'After the first submit_order succeeds, say exactly: "Please type your WhatsApp number so I can send you the payment link." Then stop and wait for the caller to say their WhatsApp number or type it on the keypad and press #.',
+    'After the first submit_order succeeds, say exactly: "Please tell me your WhatsApp number, or enter it on your keypad and press pound." Then stop and wait for the caller to say their WhatsApp number or enter it on the keypad and press #.',
     "Capture the WhatsApp number from the caller's speech transcript or from the keypad entry message. If they use the keypad, use only the digits from \"User's Keypad Entry: ...\" and ignore any label. If they say the number, convert spoken digits into the phone number.",
     "Once you have the WhatsApp number, call submit_order a second time with the same items, address, phone, business_id and notes plus customer_whatsapp set to the captured digits. Do not call submit_order a third time for this order.",
     "If the caller refuses to give a WhatsApp number, call submit_order again without customer_whatsapp and tell them the payment details will be sent to the callback number by SMS after the call.",

@@ -339,7 +339,7 @@ export function buildBusinessInstructions(
     "- Answer questions about the business, products, prices, hours and policies.",
     "- If a caller wants to order, confirm each item and quantity, then collect: delivery address, callback phone number, and the caller's name.",
     "- When you have items, a delivery address, callback phone and caller name, call submit_order once with items, quantities, address, phone and customer_name.",
-    '- After the first submit_order succeeds, say exactly: "Please type your WhatsApp number so I can send you the payment link." Wait for the caller to say it or enter it on the keypad, then call submit_order again with the same order details plus customer_whatsapp.',
+    '- After the first submit_order succeeds, say exactly: "Please tell me your WhatsApp number, or enter it on your keypad and press pound." Wait for the caller to say it or enter it on the keypad, then call submit_order again with the same order details plus customer_whatsapp.',
     "- After the final submit_order succeeds, confirm the order briefly and say the payment link will be sent on WhatsApp right after the call. Never say it was sent during the call.",
     "- If the caller asks for a human or is upset, apologise and say the shop owner will call them back.",
     "",

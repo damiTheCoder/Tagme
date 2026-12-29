@@ -36,18 +36,29 @@ export type TaglyAdminCredentials = {
 };
 
 /**
+ * Meta phone number IDs are numeric. Requiring digits means a placeholder such
+ * as REPLACE_WITH_TAGLY_WHATSAPP_PHONE_NUMBER_ID can safely live in the env
+ * until a real Tagly admin number is connected; it will not enable sends or
+ * match an inbound vendor number by accident.
+ */
+function configuredAdminPhoneNumberId(): string {
+  const value = process.env.TAGLY_WHATSAPP_PHONE_NUMBER_ID?.trim() ?? "";
+  return /^\d{5,64}$/.test(value) ? value : "";
+}
+
+/**
  * Tagly's own admin WABA credentials used for post-call payment templates and
  * vendor redirects. Vendor WABAs remain separate (businesses table).
  */
 export function getTaglyAdminCredentials(): TaglyAdminCredentials | null {
-  const phoneNumberId = process.env.TAGLY_WHATSAPP_PHONE_NUMBER_ID?.trim();
+  const phoneNumberId = configuredAdminPhoneNumberId();
   const accessToken = process.env.TAGLY_WHATSAPP_ACCESS_TOKEN?.trim();
   if (!phoneNumberId || !accessToken) return null;
   return { phoneNumberId, accessToken };
 }
 
 export function isTaglyAdminPhoneNumber(phoneNumberId: string): boolean {
-  const configured = process.env.TAGLY_WHATSAPP_PHONE_NUMBER_ID?.trim();
+  const configured = configuredAdminPhoneNumberId();
   return Boolean(configured && phoneNumberId.trim() === configured);
 }
 
@@ -404,7 +415,7 @@ export async function handleTaglyAdminInbound(
       .from("orders")
       .select("id, business_id, status, payment_status, created_at")
       .order("created_at", { ascending: false })
-      .limit(10);
+      .limit(50);
     if (customerIds.length > 0) {
       ordersQuery = ordersQuery.or(
         `customer_whatsapp.eq.${sender},customer_id.in.(${customerIds.join(",")})`
@@ -420,7 +431,7 @@ export async function handleTaglyAdminInbound(
         .from("orders")
         .select("id, business_id, status, payment_status, created_at")
         .order("created_at", { ascending: false })
-        .limit(10);
+        .limit(50);
       fallbackQuery =
         customerIds.length > 0
           ? fallbackQuery.in("customer_id", customerIds)
@@ -456,8 +467,11 @@ async function processLatestOrder(
   sender: string,
   input: TaglyAdminInboundInput
 ): Promise<TaglyAdminInboundResult> {
-  const latest = orders[0];
-  if (!latest || !isActiveOrderStatus(latest.status)) {
+  // Skip declined/cancelled orders and use the newest still-active order.
+  // Otherwise a customer whose latest order was declined would get no
+  // redirect even when they still have an earlier awaiting-payment order.
+  const latest = orders.find((order) => isActiveOrderStatus(order.status));
+  if (!latest) {
     return {
       handled: true,
       matched: false,
