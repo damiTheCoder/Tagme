@@ -34,3 +34,7 @@ AI chat ordering system for micro businesses
 ## Note
 
 This is Step 1 of an incremental build. Auth, dashboard, AI agent, and public chat page come in later steps.
+
+## Documentation
+
+Developer documentation is available at `/docs` in the running app.
