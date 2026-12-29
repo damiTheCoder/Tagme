@@ -10,6 +10,14 @@ import {
   MAX_BUTTON_TITLE,
   type InteractiveListItem,
 } from "@/lib/chat/interactive";
+import {
+  buildCatalogCarousel,
+  isCatalogBrowseRequest,
+} from "@/lib/chat/catalog";
+import {
+  loadCatalogProductsByRefs,
+  loadWhatsAppCatalog,
+} from "@/lib/chat/catalog-server";
 
 export type ChatBusiness = {
   id: string;
@@ -147,7 +155,10 @@ export function createTools(opts: {
           .replace(/[%_,()"'?!.]/g, " ")
           .replace(/\s+/g, " ")
           .trim();
-        const listAll = !base || BROWSE_QUERIES.has(base);
+        const listAll =
+          !base ||
+          BROWSE_QUERIES.has(base) ||
+          isCatalogBrowseRequest(query ?? "");
 
         // Build singular/plural and word-level variants so "shoes" matches a
         // product named "shoe" (and vice versa).
@@ -398,18 +409,19 @@ export function createWhatsAppButtonsTool() {
 
 /**
  * WhatsApp-only tool: render a horizontally scrollable media carousel of
- * product cards. Each card shows the product image, name, price, and a
- * "Select" quick-reply button. WhatsApp requires 2–10 cards.
+ * product cards. Each card shows the product image (or the public placeholder
+ * when a product has no image), name, price, and a "Select" quick-reply button.
+ * WhatsApp requires 2–10 cards.
  *
  * The tool reads current product data itself so the model cannot invent
  * images, prices, or product ids.
  */
 export function createWhatsAppCarouselTool(opts: {
-  business: Pick<ChatBusiness, "id" | "currency">;
+  business: Pick<ChatBusiness, "id" | "name" | "currency">;
 }) {
   return tool({
     description:
-      "Show a horizontally scrollable carousel of product cards with images, names, prices, and a Select button. Use this whenever you show 2 or more products. WhatsApp requires 2-10 cards.",
+      "Send the product catalog as a horizontally scrollable carousel of image cards with names, prices, and Select buttons. Use this whenever the customer asks to see products or the catalog, and whenever you show 2 or more products. Never write a product list as text unless this tool cannot build a carousel. WhatsApp requires 2-10 cards.",
     inputSchema: z.object({
       product_ids: z
         .array(z.string())
@@ -427,71 +439,41 @@ export function createWhatsAppCarouselTool(opts: {
         .describe("Short intro text shown above the carousel"),
     }),
     execute: async ({ product_ids, body_text }) => {
-      const admin = createAdminClient();
       const cleanIds = (product_ids ?? [])
         .map((id) => id.trim().replace(/[^a-zA-Z0-9_-]/g, ""))
         .filter(Boolean)
         .slice(0, 10);
 
-      const baseQuery = admin
-        .from("products")
-        .select("id, public_id, name, price, image_url, in_stock")
-        .eq("business_id", opts.business.id)
-        .eq("in_stock", true)
-        .not("image_url", "is", null)
-        .order("created_at", { ascending: true })
-        .limit(10);
-
-      const filter = cleanIds
-        .flatMap((id) => [`id.eq.${id}`, `public_id.eq.${id}`])
-        .join(",");
-
-      const { data, error } =
-        cleanIds.length > 0 ? await baseQuery.or(filter) : await baseQuery;
-
-      if (error) {
-        console.error("[send_whatsapp_carousel] query failed", {
-          business_id: opts.business.id,
-          error: error.message,
-        });
-        throw new Error(error.message);
+      let products;
+      let totalCount: number;
+      if (cleanIds.length > 0) {
+        products = await loadCatalogProductsByRefs(opts.business.id, cleanIds);
+        totalCount = products.length;
+      } else {
+        const catalog = await loadWhatsAppCatalog(opts.business.id);
+        products = catalog.products;
+        totalCount = catalog.totalCount;
       }
 
-      const cards = (data ?? [])
-        .filter(
-          (product) =>
-            typeof product.image_url === "string" && product.image_url.length > 0
-        )
-        .slice(0, 10)
-        .map((product) => {
-          const ref = product.public_id || product.id;
-          return {
-            id: ref,
-            name: product.name,
-            price: product.price,
-            currency: opts.business.currency,
-            image_url: product.image_url,
-            button_id: `select_product_${ref}`,
-            button_title: "Select",
-          };
-        });
+      const carousel = buildCatalogCarousel({
+        businessName: opts.business.name,
+        currency: opts.business.currency,
+        products,
+        totalCount,
+        bodyText: body_text ?? null,
+      });
 
-      if (cards.length < 2) {
+      if (!carousel) {
         return {
           ok: false,
           error:
-            "A carousel needs at least 2 in-stock products with images. Use send_whatsapp_buttons or a short text reply instead.",
+            "A carousel needs at least 2 in-stock products. Only use a short text list if the carousel cannot be built.",
         };
       }
 
       return {
         ok: true,
-        type: "carousel" as const,
-        body: (body_text ?? "Pick a product:").trim().slice(0, 1024),
-        cards,
-        reply: `Here's what we have: ${cards
-          .map((card) => card.name)
-          .join(", ")}. Tap a product to choose.`,
+        ...carousel,
       };
     },
   });

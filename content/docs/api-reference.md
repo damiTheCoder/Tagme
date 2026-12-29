@@ -614,7 +614,7 @@ Responses:
 | --- | --- | --- |
 | `200` | `{ "reply": "…" }` | Plain-text assistant reply |
 | `200` | `{ "type": "interactive", "body": "…", "buttons": [{ "id": "…", "title": "…" }] }` | Assistant chose buttons; 1–3 buttons, titles 20 characters or fewer |
-| `200` | `{ "type": "carousel", "body": "…", "cards": [{ "id", "name", "price", "currency", "image_url", "button_id", "button_title" }], "reply": "…" }` | Assistant chose a product media carousel; 2–10 in-stock products with images; `reply` is a plain-text fallback |
+| `200` | `{ "type": "carousel", "body": "…", "cards": [{ "id", "name", "price", "currency", "image_url", "button_id", "button_title" }], "reply": "…" }` | Product media carousel for catalog browse or 2+ search matches; 2–10 in-stock products with a placeholder image when needed; `reply` is a plain-text fallback |
 | `400` | `{ "error": "invalid json" }` or `{ "error": "channel_account_id, sender_id and message are required" }` or `{ "error": "unsupported channel" }` | Malformed request |
 | `401` | `{ "ok": false, "error": "unauthorized" }` | Bad or missing relay secret |
 | `404` | `{ "error": "unknown channel account" }` | `channel_account_id` does not resolve to a connected business |

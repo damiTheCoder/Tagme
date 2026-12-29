@@ -155,7 +155,7 @@ Tagly returns one of three payload shapes from `/api/channel-message`:
 | --- | --- |
 | `{ "reply": "…" }` | Plain text |
 | `{ "type": "interactive", "body": "…", "buttons": [{ "id", "title" }] }` | Reply buttons; at most 3 buttons, titles at most 20 characters. Returned for choices such as quantities and confirmation |
-| `{ "type": "carousel", "body": "…", "cards": [...], "reply": "…" }` | Media carousel with 2–10 in-stock products that have images. `reply` is a plain-text fallback |
+| `{ "type": "carousel", "body": "…", "cards": [...], "reply": "…" }` | Media carousel with 2–10 in-stock products; products without images use the public placeholder. `reply` is a plain-text fallback |
 
 Checklist when the payload exists but the customer does not receive it:
 
@@ -168,7 +168,7 @@ If the customer receives duplicate replies, the relay sent the same inbound mess
 ## Interactive buttons and carousels are missing
 
 - **Buttons:** WhatsApp caps reply buttons at 3 titles of 20 characters. Tagly clamps them when building the payload; if a button label is cut off, edit the product or flow that generated it. On the relay side, confirm the tap is forwarded as `interactive_id` and `interactive_title` (or already-normalised text such as `qty_2` or `Selected: PRD-001`). The channel route normalises `qty_<n>`, `select_product_<ref>`, `pay_now`, `cancel`, `btn_yes`, `btn_no` and product-style IDs like `PRD-002` itself.
-- **Carousels:** A carousel requires at least 2 and at most 10 in-stock products with usable `image_url` values. If fewer than two products qualify, the assistant falls back to buttons or text. Confirm product images and stock in Inventory, then test again.
+- **Carousels:** A carousel requires at least 2 and at most 10 in-stock products. Missing or invalid product images use `/whatsapp-product-placeholder.png`, so they do not block the carousel; confirm the placeholder is reachable at `NEXT_PUBLIC_APP_URL` (or `https://www.usetagly.link`). If fewer than two in-stock products exist, the assistant falls back to buttons or text. If Meta rejects the interactive message, the relay retries with the payload's `reply` text list; check the relay's `Fallback send result` debug output.
 
 ## Order updates never reach WhatsApp customers
 
@@ -234,7 +234,7 @@ When an AI reply is wrong, missing or a fallback, first identify which surface p
 
 1. **Price missing in Inventory.** A product with no price, or with price `0`, will be quoted as zero or treated as unavailable. Fix the price in Inventory, then retry.
 2. **Product is sold out or has `in_stock: false`.** The prompt tells the assistant to say the item is sold out and offer alternatives. Set stock and in-stock status correctly in Inventory.
-3. **WhatsApp only:** if `search_products` was not called, the prompt has no price to use. The server-side agent code forces a product carousel or fallback from tool results when possible, but the model is responsible for invoking the search first. Check the `channel_message` log's `agent_tool_calls` field to see whether `search_products` ran.
+3. **WhatsApp only:** generic catalog requests such as "show me products" are answered deterministically by `runBusinessAgent` (`agent_tool_calls: ["catalog_carousel"]`, log event `whatsapp_catalog_carousel`) and do not need the model or `search_products`. For product-specific questions, check the `channel_message` log's `agent_tool_calls` field to see whether `search_products` ran; `carouselFromSearchResults` builds a carousel from the latest search results when two or more in-stock products come back.
 4. **Stale product details.** Product descriptions and details feed web and voice prompts directly. Update the product in Inventory; new web and WhatsApp requests read the database on each turn, and the voice route caches business data for 30 seconds per server instance.
 5. **Empty or very large catalog.** A business with no products shows an empty catalog to the model. Web prompts include only the first 100 products; voice includes up to 200. Products beyond those limits are still reachable through `search_products` on chat and through matching in voice, but the model will not see them in the upfront snapshot.
 

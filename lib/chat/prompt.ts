@@ -44,12 +44,15 @@ export function buildSystemPrompt(
   ];
 
   if (isWhatsApp) {
-    // WhatsApp has no GUI cards, but it does support up to three reply buttons.
-    // Prices must come from search_products, so the snapshot is omitted here.
+    // WhatsApp supports reply buttons (up to 3), product media carousels
+    // (2–10 image cards with Select), and plain text. Prices must come from
+    // search_products, so the snapshot is omitted here.
     lines.push(
       "",
-      `Channel: WhatsApp — plain text plus up to 3 tappable reply buttons.`,
+      `Channel: WhatsApp — you can send plain text, up to 3 tappable reply buttons, and product media carousels (image cards with a Select button).`,
       `Use send_whatsapp_buttons only for confirmations and essential quick choices. Do not tell the user to "look at the screen"; buttons appear in the chat.`,
+      `Use send_whatsapp_carousel to show products. When the customer asks to see products or the catalog, always send the catalog carousel (image cards with Select buttons), not a text list.`,
+      `Only use a text list if the carousel fails or no images are available.`,
       `Product prices are NOT preloaded on this channel.`,
       `Always call search_products before quoting any price.`,
       `The product catalog returned by search_products is authoritative about what the business sells. If the business description below disagrees with the catalog, trust the catalog.`
@@ -81,10 +84,13 @@ export function buildSystemPrompt(
       `- For every product question, including "what do you have?", you MUST call search_products before answering. Never answer from memory or earlier messages.`,
       `- Never say a product does not exist unless search_products returned no match.`,
       `- Earlier messages may be stale. Always trust the latest search_products result over anything said before; if an earlier reply said a product was missing, correct it after re-checking.`,
-      `- When showing 2 or more products, call send_whatsapp_carousel with their product IDs. Never write a product list as text. The carousel shows product images and a Select button on each card.`,
+      `- When the customer asks to see products or the catalog, always send the catalog carousel (image cards with Select buttons), not a text list.`,
+      `- Only use a text list if the carousel fails or no images are available.`,
+      `- When showing 2 or more products, call send_whatsapp_carousel with their product IDs. Never write a product list as text. The carousel shows product images (or a placeholder image) and a Select button on each card.`,
+      `- If the catalog has more than 10 products, send the first 10 products in the carousel and add a short note asking if the customer wants to see more.`,
       `- If exactly one product matches, skip the carousel and go straight to the quantity buttons.`,
-      `- If the carousel tool says it needs at least 2 products with images, fall back to send_whatsapp_buttons or a short text reply.`,
-      `- When the customer taps a product card, their reply arrives as text like "Selected: PRD-001". Treat that as choosing that product, then ask for quantity with send_whatsapp_buttons.`,
+      `- If fewer than 2 in-stock products exist or the carousel tool fails, fall back to send_whatsapp_buttons or a short plain-text list.`,
+      `- When the customer taps a product card, their reply arrives as text like "Selected: PRD-001". Treat that as choosing that product, then ask for quantity with send_whatsapp_buttons. The Select button payload contains the product public ID/code (or product UUID), so the order step can resolve it.`,
       `- When the user needs to make a choice that is not product selection (e.g., quantity or order confirmation), you MUST use the send_whatsapp_buttons tool instead of writing the options out as text.`,
       `- For quantity, call send_whatsapp_buttons with "1", "2", and "3" using ids "qty_1", "qty_2", "qty_3".`,
       `- For order confirmation, call send_whatsapp_buttons with "Pay Now" and "Cancel" using ids "pay_now" and "cancel".`,

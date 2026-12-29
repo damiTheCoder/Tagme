@@ -4,9 +4,14 @@ import { chatModel } from "@/lib/ai/model";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buildSystemPrompt } from "@/lib/chat/prompt";
 import {
+  buildCatalogCarousel,
+  isCatalogBrowseRequest,
+  type CatalogProduct,
+} from "@/lib/chat/catalog";
+import { loadWhatsAppCatalog } from "@/lib/chat/catalog-server";
+import {
   sanitizeWhatsAppCarousel,
   sanitizeWhatsAppInteractive,
-  type WhatsAppCarouselCard,
   type WhatsAppReplyPayload,
 } from "@/lib/chat/interactive";
 import {
@@ -29,7 +34,7 @@ import {
  *     renders as a Meta interactive reply-button message; the web-only card
  *     tools (`start_shopping_flow`, `show_product_catalog`) stay out.
  *   - The prompt uses the WhatsApp variant: prices must come from
- *     search_products, and the agent writes short plain-text lists.
+ *     search_products, and catalog listings are sent as media carousels.
  *   - The reply is returned as text or an interactive payload instead of a UI
  *     stream.
  */
@@ -102,6 +107,47 @@ export async function runBusinessAgent(opts: {
   if (!businessRow) throw new Error("Business not found for agent run.");
 
   const business = businessRow as ChatBusiness;
+
+  // Catalog browsing is deterministic: do not let the model choose between a
+  // text bullet list and the interactive carousel. Query the catalog, build
+  // the carousel (with a public placeholder for products lacking images), and
+  // return it directly. Product-specific searches and selections still go
+  // through the model below.
+  if (isCatalogBrowseRequest(userMessage)) {
+    try {
+      const catalog = await loadWhatsAppCatalog(businessId);
+      const carousel = buildCatalogCarousel({
+        businessName: business.name,
+        currency: business.currency,
+        products: catalog.products,
+        totalCount: catalog.totalCount,
+      });
+      if (carousel) {
+        console.log(
+          JSON.stringify({
+            event: "whatsapp_catalog_carousel",
+            business_id: businessId,
+            conversation_id: conversationId,
+            cards: carousel.cards.length,
+            total_products: catalog.totalCount,
+          })
+        );
+        return {
+          text: carousel.body,
+          toolCalls: ["catalog_carousel"],
+          interactive: carousel,
+        };
+      }
+    } catch (error) {
+      // Fall through to the model/search path so a catalog query outage still
+      // gets a chance to answer (and fall back to text if needed).
+      console.error("[agent] catalog carousel failed", {
+        business_id: businessId,
+        conversation_id: conversationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
 
   const chronological = (history ?? []).slice().reverse();
   const modelMessages: ModelMessage[] = chronological
@@ -217,9 +263,10 @@ export async function runBusinessAgent(opts: {
 }
 
 /**
- * Builds a carousel deterministically from the last `search_products` results
- * when the model returns 2+ products. This guarantees product browsing is
- * visual even if the model decides to write a text list instead.
+ * Builds a carousel deterministically from the latest `search_products`
+ * results when the model returns 2+ orderable products. Products without a
+ * usable image get the public placeholder image, so browsing stays visual
+ * even if the model decides to write a text list instead.
  */
 function carouselFromSearchResults(
   steps: ReadonlyArray<{ toolResults: ToolResultLike[] }>,
@@ -227,59 +274,21 @@ function carouselFromSearchResults(
   currency: string
 ): WhatsAppReplyPayload | null {
   const results = steps.flatMap((step) => step.toolResults);
-  const byRef = new Map<string, WhatsAppCarouselCard>();
+  let latest: unknown[] | null = null;
 
   for (const { toolName, output } of results) {
-    if (toolName !== "search_products" || !Array.isArray(output)) continue;
-    for (const raw of output) {
-      if (!raw || typeof raw !== "object") continue;
-      const product = raw as {
-        id?: unknown;
-        public_id?: unknown;
-        name?: unknown;
-        price?: unknown;
-        image_url?: unknown;
-      };
-      const ref =
-        typeof product.public_id === "string" && product.public_id.trim()
-          ? product.public_id.trim()
-          : typeof product.id === "string" && product.id.trim()
-            ? product.id.trim()
-            : "";
-      const name =
-        typeof product.name === "string" ? product.name.trim() : "";
-      const imageUrl =
-        typeof product.image_url === "string"
-          ? product.image_url.trim()
-          : "";
-      if (!ref || !name || !imageUrl) continue;
-
-      byRef.set(ref, {
-        id: ref,
-        name,
-        price:
-          typeof product.price === "number" || typeof product.price === "string"
-            ? product.price
-            : "",
-        currency,
-        image_url: imageUrl,
-        button_id: `select_product_${ref}`,
-        button_title: "Select",
-      });
+    if (toolName === "search_products" && Array.isArray(output)) {
+      latest = output;
     }
   }
 
-  const cards = [...byRef.values()].slice(0, 10);
-  if (cards.length < 2) return null;
-
-  return {
-    type: "carousel" as const,
-    body: `Here's what ${businessName} has — tap a card to choose.`,
-    cards,
-    reply: `Here's what we have: ${cards
-      .map((card) => card.name)
-      .join(", ")}. Tap a product to choose.`,
-  };
+  if (!latest) return null;
+  return buildCatalogCarousel({
+    businessName,
+    currency,
+    products: latest as CatalogProduct[],
+    totalCount: latest.length,
+  });
 }
 
 /**

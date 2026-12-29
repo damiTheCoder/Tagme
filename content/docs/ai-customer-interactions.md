@@ -40,10 +40,10 @@ All customer-chat tools are defined in `lib/chat/tools.ts`.
 | `show_product_catalog` | Yes | No | Return up to 20 product cards for a simple product query |
 | `escalate_to_owner` | Yes | Yes | Flag the conversation `escalated` and insert a system message |
 | `send_whatsapp_buttons` | No | Yes | Return an interactive reply-button payload |
-| `send_whatsapp_carousel` | No | Yes | Return a product carousel of 2–10 in-stock products with images |
+| `send_whatsapp_carousel` | No | Yes | Return a product carousel of 2–10 in-stock products; uses a placeholder image when a product has none |
 | `send_whatsapp_list` | No | Yes | Return an interactive list payload |
 
-`search_products` handles plurals and word-level variants, strips search-breaking characters, treats browsing phrases like "what do you have" as an empty query, and returns at most 10 matches.
+`search_products` handles plurals and word-level variants, strips search-breaking characters, treats browsing phrases like "what do you have" and "show me products" as an empty query, and returns at most 10 matches. In `runBusinessAgent`, generic catalog requests are also handled deterministically before the model runs: they query the in-stock catalog, build the carousel and return it immediately.
 
 ## Guardrails in the prompt
 
@@ -53,7 +53,7 @@ The system prompt sets hard boundaries for both channels:
 - **Stock awareness.** Check stock before quoting; if a product is sold out, say so and offer an alternative.
 - **No fake confirmation.** Never tell a customer an order is "confirmed" or "placed"; orders await owner approval.
 - **Web chat is not the shopping cart.** The model owns only the greeting and the closing. Browsing, quantity, order confirmation and payment are rendered as app controls. When a customer wants to browse or buy, the model sends one short sentence and calls `start_shopping_flow` in the same turn. It must not ask "how many?" or "confirm?" in text.
-- **WhatsApp uses buttons and carousels.** Product lists are carousels when two or more qualifying products exist; choices and quantities are buttons; after **Pay Now** the model calls `create_order` once and confirms in plain text.
+- **WhatsApp uses carousels by default and buttons for choices.** When the customer asks to see products or the catalog, Tagly sends the image-card carousel with **Select** buttons, not a text bullet list. A text list is only a fallback when the carousel cannot be built or Meta rejects the interactive message. Quantity and confirmation choices use buttons; after **Pay Now** the model calls `create_order` once and confirms in plain text.
 - **Escalate when unsure.** For sensitive or personal requests, or anything the data cannot answer, the model calls `escalate_to_owner`.
 - **Reply in the customer's language** and keep messages short.
 
@@ -159,7 +159,7 @@ The **Details for the AI** field is where you put everything a new staff member 
 
 ### WhatsApp
 
-The WhatsApp prompt does not carry a price snapshot. The assistant must call `search_products` for every product question. Carousels require at least two in-stock products that each have an image URL; the tool returns at most 10 cards. A single matching product goes straight to quantity buttons.
+The WhatsApp prompt does not carry a price snapshot. The assistant must call `search_products` for every product question. Generic browse requests ("show me products", "catalog", "what do you sell") are intercepted in `runBusinessAgent`, which loads up to 10 in-stock products with `count: "exact"` and returns a carousel directly. Products with a missing or invalid `image_url` use the public placeholder `/whatsapp-product-placeholder.png`. When the catalog has more than 10 in-stock products, the carousel shows the first 10 and asks whether the customer wants to see more; the full catalog remains searchable by name or public ID. If fewer than two in-stock products exist, the request falls through to the normal agent (for example, one matching product goes straight to quantity buttons).
 
 ### Voice
 
@@ -212,7 +212,7 @@ If a customer asks about a previous order not in the current thread, or asks som
 
 | Customer asks | Expected behaviour |
 | --- | --- |
-| "What do you have?" | Web: short intro plus clickable product list. WhatsApp: `search_products` then carousel if 2+ products have images, otherwise buttons/text |
+| "What do you have?" | Web: short intro plus clickable product list. WhatsApp: deterministic catalog carousel of up to 10 in-stock products (placeholder images when needed), with a "see more" note when the catalog is larger; buttons/text only if fewer than 2 qualify |
 | "How much is jollof rice?" | Search the catalog and quote the stored price; never guess |
 | "Do you deliver to Ikeja?" | Answer from Policies if stated; if not covered, say so and offer to check with the owner |
 | "I want 3 wraps" | Web: the app's buttons handle quantity; WhatsApp: quantity buttons or confirmation |
@@ -290,7 +290,8 @@ The relay returns one of three JSON shapes:
 ```
 
 - **Buttons:** up to 3, titles up to 20 characters. Used for quantities (`qty_1` …), Pay Now / Cancel and other quick choices. `send_whatsapp_buttons` is only available in the relay agent.
-- **Carousel:** 2–10 in-stock products with image URLs. If fewer than two qualify, the assistant falls back to buttons or text.
+- **Carousel:** the default catalog response for 2–10 in-stock products. Cards show the product image (or the public placeholder when a product has no image), name, price and a **Select** button whose `button_id` is `select_product_<public_id or UUID>`. If the catalog has more than 10 products, the body notes that more are available and asks if the customer wants to see more.
+- **Fallback:** a short plain-text list is used only when fewer than two in-stock products exist, the carousel query fails, or Meta rejects the interactive message. The carousel payload's `reply` field carries that list, and the relay retries as text if the interactive send fails.
 - **Lists:** `send_whatsapp_list` / the legacy `render_product_list` flow can return list messages. The relay path's main browsing UI is the carousel.
 
 When the customer taps a button or card, the reply comes back as an interactive ID and `/api/channel-message` normalises it into text (`1`, `Selected: PRD-002`, `Pay Now`, `Cancel`) before running the agent.

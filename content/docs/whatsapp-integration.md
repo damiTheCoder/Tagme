@@ -521,7 +521,7 @@ Assistant replies to inbound messages still use the relay path without templates
 | --- | --- | --- |
 | Text | `runBusinessAgent` normal reply | Relay-delivered text message |
 | Buttons | `send_whatsapp_buttons` tool | Reply buttons, up to three, titles up to 20 characters |
-| Carousel | `send_whatsapp_carousel` tool | Product cards with image, name, price and selection button |
+| Carousel | Deterministic catalog browse or `send_whatsapp_carousel` tool | Product cards with image (or placeholder), name, price and Select button; defaults to the first 10 in-stock items |
 | List | `send_whatsapp_list` / legacy flow | Interactive list message |
 
 Owner notifications about approved or declined orders remain plain conversational messages sent through the relay's `/order-update` endpoint. When a Flow is unavailable, the voice-order follow-up falls back to text and Termii SMS as described above.
@@ -594,7 +594,7 @@ What happens next:
 
 4. **Customer and conversation.** `findOrCreateCustomer` and `findOrCreateConversation` create or reuse rows scoped to the business.
 5. **Persist inbound message.** Both the raw message and the normalised text are stored as `user` messages.
-6. **Run the agent.** `runBusinessAgent` loads the last 20 text turns and calls DeepSeek (`deepseek-chat`) with the WhatsApp prompt, `search_products`, `create_order`, `escalate_to_owner`, `send_whatsapp_buttons`, `send_whatsapp_carousel` and `send_whatsapp_list`, with a maximum of five steps.
+6. **Run the agent.** For generic catalog requests (`show me products`, `catalog`, `what do you sell`, etc.), `runBusinessAgent` skips the model and returns a deterministic catalog carousel from `loadWhatsAppCatalog`/`buildCatalogCarousel`. For other messages it loads the last 20 text turns and calls DeepSeek (`deepseek-chat`) with the WhatsApp prompt, `search_products`, `create_order`, `escalate_to_owner`, `send_whatsapp_buttons` and `send_whatsapp_carousel`, with a maximum of five steps.
 7. **Return the reply.** The response is one of:
 
 ```json
@@ -612,8 +612,19 @@ What happens next:
 ```json
 {
   "type": "carousel",
-  "body": "Here are our dishes",
-  "cards": []
+  "body": "Here's what DamiCo has — tap a card to choose.",
+  "cards": [
+    {
+      "id": "PRD-001",
+      "name": "shoe",
+      "price": 2500,
+      "currency": "NGN",
+      "image_url": "https://…",
+      "button_id": "select_product_PRD-001",
+      "button_title": "Select"
+    }
+  ],
+  "reply": "Here's what we have: shoe. Tap a product to choose."
 }
 ```
 
@@ -654,7 +665,7 @@ Tagly produces several kinds of WhatsApp reply and delivers some messages direct
 | --- | --- | --- |
 | Assistant text reply | `runBusinessAgent` | External Node-RED relay |
 | Interactive reply buttons | `send_whatsapp_buttons` tool | External Node-RED relay |
-| Product carousel | `send_whatsapp_carousel` tool | External Node-RED relay |
+| Product carousel | Deterministic catalog browse or `send_whatsapp_carousel` tool | External Node-RED relay |
 | Interactive list (legacy) | `send_whatsapp_list` / `render_product_list` | Relay or legacy handler |
 | Order approved / declined notice | `notifyWhatsAppOrderOutcome` | External relay |
 | Voice-order follow-up with payment link | `finalizeVoiceOrder` | Tagly directly via Graph API |
@@ -689,24 +700,31 @@ The `send_whatsapp_buttons` tool is only exposed to the relay runner. The web ch
 
 ### Carousel
 
-When the customer asks what is available and at least two in-stock products have images, the assistant can return a carousel:
+The product media carousel is the default response when the customer asks to see products or the catalog (`show me products`, `catalog`, `what do you sell`, and similar browse phrases). `runBusinessAgent` handles those requests deterministically before calling the model: it queries up to 10 in-stock products from Supabase with `count: "exact"` and returns a carousel. Products with no usable `image_url` use the public placeholder `/whatsapp-product-placeholder.png` (served from `NEXT_PUBLIC_APP_URL`, or `https://www.usetagly.link` when the configured URL is localhost).
 
 ```json
 {
   "type": "carousel",
-  "body": "Here is what we have today",
+  "body": "Here's what DamiCo has — tap a card to choose.",
   "cards": [
     {
-      "product_id": "PRD-001",
-      "name": "Jollof Rice",
-      "price": "₦2,500",
-      "image_url": "https://…"
+      "id": "PRD-001",
+      "name": "shoe",
+      "price": 2500,
+      "currency": "NGN",
+      "image_url": "https://…",
+      "button_id": "select_product_PRD-001",
+      "button_title": "Select"
     }
-  ]
+  ],
+  "reply": "Here's what we have: shoe. Tap a product to choose."
 }
 ```
 
-Meta's carousel limits apply; the tool sanitizer keeps the cards within the allowed range and requires in-stock products with image URLs. Tapping a card sends its public ID back, which normalises to `Selected: PRD-001`.
+- **Card limit:** 2–10 cards. If the in-stock catalog has more than 10 products, the body shows the first 10 and adds `Want to see more? Ask me to search for a specific product.`
+- **Selection:** tapping **Select** sends `select_product_<public_id or UUID>` back. The relay and `/api/channel-message` normalise it to `Selected: PRD-001` (or `Selected: <uuid>`), which the agent resolves through `search_products` and the order tools (`createPendingOrder` also accepts public IDs and UUIDs).
+- **Fallback:** the payload also carries a plain-text `reply`. The relay retries with that text if Meta rejects the interactive carousel message. If fewer than 2 in-stock products exist (so Meta cannot render a carousel), the agent falls back to buttons or a short text reply.
+- **Product-specific searches** ("show me shoes", "how much is jollof rice?") still go through the model and `search_products`; when two or more orderable matches come back, the agent builds the same carousel from those results.
 
 ## Order outcome notices
 
@@ -782,7 +800,8 @@ Tagly returns replies to the relay; delivery is the relay's job.
 - Verify the relay is running and configured with the current `TAGLY_SECRET` and `WHATSAPP_RELAY_URL` target.
 - Confirm the payload type (`reply`, `type: "interactive"` or `type: "carousel"`) is understood by the relay version deployed.
 - For interactive payloads, confirm button count is 1–3 and titles are 20 characters or fewer. The tool already clamps these.
-- For carousels, confirm products are in stock and have image URLs. A carousel requires at least two eligible products; otherwise the assistant should fall back to text or buttons.
+- For carousels, confirm products are in stock and images resolve (missing images use `/whatsapp-product-placeholder.png`). A carousel requires at least two in-stock products; otherwise the assistant falls back to text or buttons. If Meta rejects the interactive carousel, the relay's `meta-send-check` branch retrieves tenant credentials again and sends the payload's `reply` text as a fallback.
+- For deterministic catalog browse, `agent_tool_calls` logs `["catalog_carousel"]` and the server logs `whatsapp_catalog_carousel` instead of `search_products`.
 - Approval and decline notices are skipped unless the conversation's channel is `whatsapp`, the business has `whatsapp_phone_number_id`, and `TAGLY_SECRET` is set. Check the order detail page to confirm the conversation came from WhatsApp.
 
 ## Legacy webhook checks
