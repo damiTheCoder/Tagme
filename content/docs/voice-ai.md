@@ -364,34 +364,47 @@ Out-of-stock products can still resolve here; `createPendingOrder` applies the s
 
 Because the order goes through `createPendingOrder`, the same free-plan quota, stock validation, stock decrement, owner notification and credit-score refresh apply as for web and WhatsApp orders. A refused order — for example the 10-order free monthly limit or insufficient stock — is returned as `409 { "ok": false, "error": "<reason from createPendingOrder>" }`.
 
-## Payment link and follow-up message
+## Capturing the caller's WhatsApp number
 
-After the order is created, `createPaymentLink` is called with the order ID, total, currency and callback phone:
+The Vapi assistant uses the same `submit_order` tool twice per voice order:
 
-- Paystack is used when `PAYSTACK_SECRET_KEY` is set; Flutterwave is the fallback when `FLUTTERWAVE_SECRET_KEY` is set.
-- The metadata includes `business_id`, `business_name`, `call_sid`, `from`, `order_id` and `channel: "voice"`.
-- No email is passed, so the provider receives the fallback email `orders@usetagly.link`.
-- If no provider succeeds, `payment_link` is `null`.
-- A successful link is saved on the order as `payment_link`, `payment_provider` and `payment_reference` so the order Flow can reuse it.
+1. After collecting the items, quantities, delivery address, callback phone and caller name, the assistant calls `submit_order` without `customer_whatsapp`. The tool creates the pending order with `meta_message_id = voice:<call_sid>` and returns `delivered: false` — **no payment link or WhatsApp message is sent during the call**.
+2. After the first `submit_order` succeeds, the assistant says exactly: **"Please type your WhatsApp number so I can send you the payment link."** The number is captured either from the Soniox speech transcript or from a keypad entry (`User's Keypad Entry: …`). Spoken digits are converted into a phone number and keypad labels are stripped.
+3. The assistant calls `submit_order` again with the same order details plus `customer_whatsapp` (digits, optionally with country code). `finalizeVoiceOrder` is idempotent on the call SID, updates `orders.customer_whatsapp`, and still returns `delivered: false`. No third call is needed.
+4. If the caller refuses, the assistant skips the second call and the backend falls back to the callback/caller phone stored on the customer row.
 
-The follow-up text fallback is assembled in one message:
+`POST /api/voice/order` (the legacy Twilio/Qwen end-of-call route) accepts the same `customer_whatsapp` field at the top level or inside `order`. It runs at call end, so it delivers immediately (`deliver: true` is the default).
 
-> Hi Ada, thanks for your order from Ada's Kitchen. 2x Jollof Rice, 1x Suya. Total: NGN 5,000. Pay securely here: https://…
+## Post-call payment delivery
 
-If there is no link, the last sentence is "We’ll send your payment details shortly."
+`handleEndOfCallReport` receives Vapi's `end-of-call-report` after the call ends and calls `deliverVoiceOrder({ callSid, orderId })`. `deliverVoiceOrder` loads the order by `voice:<call_sid>` (or the remembered order ID) and:
 
-Delivery:
+1. Chooses the recipient: `orders.customer_whatsapp`, falling back to the customer's phone.
+2. Reuses `orders.payment_link` when it is an HTTP(S) Paystack/Flutterwave URL; otherwise calls `createPaymentLink` with the order ID, total, currency and recipient phone. The link, provider and reference are saved on the order. If no link can be created, `payment_link` is `null`.
+3. Sends the `tagly_order_pay` Utility template from the **Tagly admin WABA** using `TAGLY_WHATSAPP_PHONE_NUMBER_ID` and `TAGLY_WHATSAPP_ACCESS_TOKEN`:
 
-1. **WhatsApp order Flow (preferred when provisioned):** `sendOrderFlowMessage` requires the business's Flow to be `PUBLISHED` and the customer to have a WhatsApp-reachable phone.
-   - If the customer sent an inbound WhatsApp message to this business in the last 24 hours, Tagly sends an interactive Flow message directly (`flow_action_payload` on screen `ORDER_SUMMARY`) with the order data.
-   - Otherwise Tagly sends the `tagly_order_flow` Utility template with the `FLOW` button and `flow_action_data`.
-   - Tapping **Complete Order** in the Flow triggers `POST /api/whatsapp/flow-complete` (or the Meta webhook bridge), which sends the customer an interactive URL button — **Pay Now** — for the saved Paystack/Flutterwave link. See [Message templates](/docs/whatsapp-integration/message-templates).
-   - If the Flow is not configured or not published, the template is missing, or a Flow send fails, delivery falls through to the text and SMS fallbacks below.
-2. **WhatsApp direct text fallback:** requires `whatsapp_connected`, a stored `whatsapp_access_token`, a `whatsapp_phone_number_id`, and a callback phone with at least seven digits. Tagly sends a text message with `preview_url: true` through the Graph API using `META_GRAPH_VERSION` (default `v22.0`). This bypasses the Node-RED relay.
-3. **Termii SMS:** if neither Flow nor WhatsApp text succeeded and the phone has at least seven digits, `sendTermiiSms` posts to `https://api.ng.termii.com/api/sms/send` with `to`, `from` (`TERMII_SENDER_ID` or `Tagly`), `sms`, `type: "plain"`, `channel` (`TERMII_CHANNEL` or `generic`) and `api_key` (`TERMII_API_KEY`).
-4. Otherwise `notified_via` is `null`.
+   - Body: `Your order at {{1}} is ready. Total: {{2}}. Tap below to pay.`
+   - Body parameters: `{{1}}` = business name, `{{2}}` = formatted total (for example `NGN 5,000`).
+   - Button: `Pay Now` URL button. Meta requires a fixed base URL with one variable suffix, so the template URL is `https://www.usetagly.link/api/payments/redirect?to={{1}}`; Tagly sends the percent-encoded payment URL as the button parameter. `/api/payments/redirect` only redirects to URLs that already exist in `orders.payment_link`, so it is not an open redirect.
 
-The successful tool result returned to Vapi is:
+4. On a successful send, stores `status = "awaiting_payment"`, `voice_payment_sent_at` and `voice_payment_method = "tagly_order_pay"`.
+
+Idempotency: an order already in `awaiting_payment` is not messaged again when `end-of-call-report` or `/api/voice/order` is retried.
+
+### Legacy fallbacks
+
+If `tagly_order_pay` cannot be sent (admin env missing, template still `PENDING`/rejected, Meta error, or no payment link):
+
+1. **Vendor WhatsApp text:** if the vendor's own WABA is connected (`whatsapp_connected`, `whatsapp_phone_number_id`, `whatsapp_access_token`), Tagly sends one plain-text summary with the payment link:
+
+   > Hi Ada, thanks for your order from Ada's Kitchen. 2x Jollof Rice, 1x Suya. Total: NGN 5,000. Pay securely here: https://…
+
+2. **Termii SMS:** if WhatsApp text fails and the recipient has at least seven digits, `sendTermiiSms` posts to `https://api.ng.termii.com/api/sms/send` using `TERMII_API_KEY`, `TERMII_SENDER_ID` (default `Tagly`) and `TERMII_CHANNEL` (default `generic`).
+3. Otherwise `notified_via` is `null` and the order stays `pending`.
+
+The result exposes `notified_via` (`"whatsapp"`, `"sms"` or `null`), `delivery_method` (`"tagly_order_pay"`, `"legacy_whatsapp_text"`, `"legacy_sms"` or `null`), `tagly_template_sent` and `order_status`.
+
+The first (in-call) Vapi tool result looks like:
 
 ```json
 {
@@ -399,29 +412,11 @@ The successful tool result returned to Vapi is:
   "order_id": "0f1c2d3e-…",
   "total": 5000,
   "currency": "NGN",
-  "payment_link": "https://…",
-  "payment_provider": "paystack",
-  "notified_via": "whatsapp",
-  "whatsapp_flow_sent": true,
-  "whatsapp_flow_channel": "template",
-  "order": {
-    "order_id": "0f1c2d3e-…",
-    "business_id": "…",
-    "business_name": "Ada's Kitchen",
-    "items": [{ "name": "Jollof Rice", "quantity": 2 }],
-    "total": 5000,
-    "currency": "NGN",
-    "address": "12 Wuse Road, Abuja",
-    "phone": "+2348012345678",
-    "customer_name": "Ada Obi",
-    "notes": null,
-    "payment_link": "https://…",
-    "payment_provider": "paystack",
-    "payment_reference": "voice-0f1c2d3e-m9x2k1",
-    "notified_via": "whatsapp",
-    "whatsapp_flow_sent": true,
-    "whatsapp_flow_channel": "template"
-  }
+  "items": [{ "name": "Jollof Rice", "quantity": 2, "unit_price": 2500 }],
+  "customer_whatsapp": null,
+  "delivered": false,
+  "payment_link": null,
+  "notified_via": null
 }
 ```
 
@@ -429,10 +424,11 @@ Unexpected failures return `500 { "ok": false, "error": "order failed" }` and lo
 
 ## What happens after the call
 
-- The order appears in `/dashboard/orders` under **Pending** / **All**, linked to a `voice`-channel conversation and customer.
-- The order's conversation channel is `voice`, so the order approval/decline logic does not send a WhatsApp outcome notice through the Node-RED relay. The transcript is not stored from the Vapi call audio; the end-of-call report is logged only.
+- The order appears in `/dashboard/orders` under **Pending** / **All**, linked to a `voice`-channel conversation and customer. Orders in `awaiting_payment` are included in the Pending filter and show an **awaiting payment** badge.
+- When the customer replies to the **Tagly admin number**, Tagly does not run the business AI on that number. `handleTaglyAdminInbound` looks up the sender's latest active order and sends `tagly_redirect_vendor` ("Please chat `{{1}}` directly at `{{2}}` to continue your order.") with the vendor's business name and WhatsApp number, falling back to a plain redirect text. See [Message templates](/docs/whatsapp-integration/message-templates#inbound-handler-for-the-tagly-number).
+- The vendor's own connected WhatsApp Business number (the one saved via Embedded Signup) continues to handle AI replies, order updates and ongoing conversation through the Node-RED relay and `/api/channel-message`.
+- The order's conversation channel is `voice`, so the order approval/decline logic does not send a WhatsApp outcome notice through the Node-RED relay. The transcript is not stored from the Vapi call audio; the end-of-call report is logged.
 - The hosted payment link is not verified or reconciled by Tagly. Even after the caller pays, `payment_status` stays `unpaid` and the owner must confirm payment in Paystack or Flutterwave. See [Payment confirmation](/docs/payments/payment-confirmation).
-- When the order Flow is configured, the follow-up message is the Flow/template instead of the plain-text summary; the URL button **Pay Now** is sent only after the customer taps **Complete Order**. Setup and limits are covered in [Message templates](/docs/whatsapp-integration/message-templates).
 
 ## Related
 

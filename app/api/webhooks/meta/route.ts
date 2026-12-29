@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { handleOrderFlowCompletion } from "@/lib/whatsapp/order-flow";
+import {
+  handleTaglyAdminInbound,
+  isTaglyAdminPhoneNumber,
+} from "@/lib/whatsapp/tagly-admin";
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -38,6 +42,50 @@ export async function POST(req: Request) {
   const from = messages[0]?.from as string;
   const msgType = messages[0]?.type;
   const phoneNumberId = value?.metadata?.phone_number_id as string | undefined;
+  const contacts = Array.isArray(value?.contacts) ? value.contacts : [];
+  const senderName =
+    typeof contacts[0]?.profile?.name === "string"
+      ? contacts[0].profile.name
+      : null;
+
+  // Tagly admin WABA number: never forward to the business AI/legacy handler.
+  // Look up the sender's latest active order and send tagly_redirect_vendor.
+  if (from && phoneNumberId && isTaglyAdminPhoneNumber(phoneNumberId)) {
+    const msg = messages[0] ?? {};
+    const bodyText =
+      typeof msg?.text?.body === "string"
+        ? msg.text.body
+        : typeof msg?.interactive?.nfm_reply?.response_json === "string"
+          ? msg.interactive.nfm_reply.response_json
+          : "";
+    void handleTaglyAdminInbound({
+      senderId: from,
+      senderName,
+      message: bodyText,
+      messageId: typeof msg?.id === "string" ? msg.id : null,
+    })
+      .then((result) => {
+        console.log(
+          JSON.stringify({
+            event: "meta_webhook_tagly_admin",
+            sender_id: from,
+            matched: result.matched,
+            order_id: result.orderId ?? null,
+            sent: result.sent,
+            template: result.template,
+            fallback_text: result.fallbackText,
+            error: result.error ?? null,
+          })
+        );
+      })
+      .catch((error) => {
+        console.error(
+          "[meta webhook] tagly admin inbound failed",
+          error instanceof Error ? error.message : error
+        );
+      });
+    return NextResponse.json({ received: true });
+  }
 
   // WhatsApp Flow completion (nfm_reply): the customer tapped "Complete Order"
   // in ORDER_SUMMARY. Handle asynchronously so Meta gets its 200 immediately.

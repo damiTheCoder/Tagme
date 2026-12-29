@@ -576,12 +576,43 @@ async function subscribeApp(
   }
 }
 
+async function fetchDisplayPhoneNumber(
+  phoneNumberId: string,
+  accessToken: string
+): Promise<string> {
+  try {
+    const res = await graphGet(
+      `${encodeURIComponent(phoneNumberId)}?fields=display_phone_number`,
+      accessToken
+    );
+    if (!res.ok) return "";
+    return text(
+      (res.payload as { display_phone_number?: unknown } | null)
+        ?.display_phone_number
+    );
+  } catch {
+    return "";
+  }
+}
+
 /** Step C: persist the connection on the business. */
 async function persistConnection(
   supabase: AdminClient,
   businessId: string,
-  input: { wabaId: string; phoneNumberId: string; accessToken: string }
+  input: {
+    wabaId: string;
+    phoneNumberId: string;
+    accessToken: string;
+    displayNumber?: string;
+  }
 ): Promise<{ ok: true } | Failure> {
+  let displayNumber = text(input.displayNumber);
+  if (!displayNumber) {
+    displayNumber = await fetchDisplayPhoneNumber(
+      input.phoneNumberId,
+      input.accessToken
+    );
+  }
   const { error } = await supabase
     .from("businesses")
     .update({
@@ -591,6 +622,7 @@ async function persistConnection(
       whatsapp_connected: true,
       whatsapp_token_updated_at: new Date().toISOString(),
       whatsapp_disconnected_reason: null,
+      ...(displayNumber ? { whatsapp_display_phone_number: displayNumber } : {}),
     })
     .eq("id", businessId);
 
@@ -729,6 +761,7 @@ async function connectWithLoginToken(input: {
     wabaId: wabaChoice.wabaId,
     phoneNumberId: phoneChoice.phoneNumberId,
     accessToken,
+    displayNumber: phoneChoice.displayNumber,
   });
   if ("error" in saved) {
     return NextResponse.json(
@@ -969,6 +1002,7 @@ export async function POST(req: Request) {
     wabaId,
     phoneNumberId: phoneChoice.phoneNumberId,
     accessToken: codeToken,
+    displayNumber: phoneChoice.displayNumber,
   });
   if ("error" in saved) {
     return NextResponse.json(

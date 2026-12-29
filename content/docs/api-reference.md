@@ -1,5 +1,5 @@
 <!-- @article available-api-endpoints -->
-Tagly's backend is a set of Next.js App Router route handlers under `app/api/`. There are 26 route files exporting 29 HTTP handlers at the time of writing. They serve the Tagly web app, the Node-RED WhatsApp relay, the voice bridge, the WhatsApp order Flow and the payment providers. They are not a versioned public API.
+Tagly's backend is a set of Next.js App Router route handlers under `app/api/`. There are 27 route files exporting 30 HTTP handlers at the time of writing. They serve the Tagly web app, the Node-RED WhatsApp relay, the voice bridge, the WhatsApp order Flow and the payment providers. They are not a versioned public API.
 
 ## What kind of API this is
 
@@ -32,6 +32,7 @@ The table below groups handlers by how a caller is authenticated. The exact rule
 | `POST` | `/api/checkout/order` | None | Starts or reuses a Bachs bank-transfer charge for an order and returns its account details |
 | `GET` | `/api/checkout/order` | None | Returns payment status for an order and reconciles it with Bachs when possible |
 | `GET` | `/api/health` | None | Liveness probe that returns `{ "ok": true }` |
+| `GET` | `/api/payments/redirect?to=…` | None | Fixed-base redirect for `tagly_order_pay`; 302s only to payment URLs already stored on an order |
 
 ## Dashboard endpoints (session required)
 
@@ -52,7 +53,7 @@ These handlers are called by the Node-RED relay or the legacy voice server with 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/channel-account?phone_number_id=…` | Resolves a Meta phone number ID to the business ID and its WhatsApp access token |
-| `POST` | `/api/channel-message` | Processes one inbound WhatsApp message and returns a reply or interactive payload |
+| `POST` | `/api/channel-message` | Processes one inbound WhatsApp message and returns a reply or interactive payload; for `TAGLY_WHATSAPP_PHONE_NUMBER_ID` handles admin redirects directly and returns `{ "handled": true }` |
 | `POST` | `/api/whatsapp/flow-complete` | Handles an `nfm_reply` from the order-summary Flow; reuses/creates the payment link and sends the URL button |
 | `POST` | `/api/whatsapp/order-flow/setup` | Creates the per-WABA `tagly_order_summary` Flow and `tagly_order_flow` Utility template, then stores their IDs on the business |
 | `POST` | `/api/voice/match` | Legacy voice route: matches a transcript or caller history to a business and returns voice instructions |

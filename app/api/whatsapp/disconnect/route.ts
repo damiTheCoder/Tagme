@@ -87,6 +87,7 @@ export async function POST(req: Request) {
       whatsapp_access_token: null,
       whatsapp_phone_number_id: null,
       whatsapp_business_account_id: null,
+      whatsapp_display_phone_number: null,
       whatsapp_disconnected_reason: "user_disconnected",
       whatsapp_token_updated_at: new Date().toISOString(),
     })

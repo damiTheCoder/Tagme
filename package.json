@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "voice": "node voice-server/server.mjs",
-    "whatsapp:setup-flow": "node scripts/setup-whatsapp-order-flow.mjs"
+    "whatsapp:setup-flow": "node scripts/setup-whatsapp-order-flow.mjs",
+    "whatsapp:setup-templates": "node scripts/setup-tagly-whatsapp-templates.mjs"
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^3.0.91",

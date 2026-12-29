@@ -59,7 +59,11 @@ export async function listOrders(
       .eq("business_id", business.id)
       .order("created_at", { ascending: false });
 
-    if (filter !== "all") query = query.eq("status", filter);
+    if (filter === "pending") {
+      query = query.in("status", ["pending", "awaiting_payment"]);
+    } else if (filter !== "all") {
+      query = query.eq("status", filter);
+    }
 
     const { data, error } = await query;
     if (error) throw new Error(error.message);
@@ -261,9 +265,12 @@ export async function declineOrder(
     if (updateError) throw new Error(updateError.message);
 
     // Stock was decremented when the order was placed — restore it, but
-    // only if this order was still pending (declining twice must not
-    // double-restore).
-    if (order.status === "pending" && Array.isArray(order.items)) {
+    // only if this order was not already declined/approved (declining twice
+    // must not double-restore). Voice orders may be awaiting_payment.
+    if (
+      (order.status === "pending" || order.status === "awaiting_payment") &&
+      Array.isArray(order.items)
+    ) {
       await restoreStock(supabase, business.id, order.items);
     }
 
@@ -344,7 +351,7 @@ export async function getPendingOrderCount(): Promise<OrderCountResult> {  try {
       .from("orders")
       .select("id", { count: "exact", head: true })
       .eq("business_id", business.id)
-      .eq("status", "pending");
+      .in("status", ["pending", "awaiting_payment"]);
     console.log(`[perf] getPendingOrderCount count query +${Date.now() - t0}ms`);
     if (error) throw new Error(error.message);
     return { ok: true, count: count ?? 0 };

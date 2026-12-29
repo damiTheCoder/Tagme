@@ -352,9 +352,27 @@ There is also no QR code display, display-name editing, verified-name management
 - [Message templates](/docs/whatsapp-integration/message-templates)
 
 <!-- @article message-templates -->
-Tagly supports one WhatsApp Flow Utility template for orders, `tagly_order_flow`, paired with the `tagly_order_summary` Flow. It is provisioned per WABA and used after a voice order or other `finalizeVoiceOrder` order is created. Tagly still does not have a general template manager, editor or broadcast system.
+Tagly uses a small, fixed set of WhatsApp Utility templates. Two live on the **Tagly admin WABA** and power the voice-agent post-call flow (`tagly_order_pay` and `tagly_redirect_vendor`). A third (`tagly_order_flow`) is a per-vendor WABA Flow template that remains available through the order-summary Flow helper. Tagly still does not have a general template manager, editor or broadcast system.
 
-## What exists
+## Tagly admin WABA templates
+
+| Template | Language | Category | Components |
+| --- | --- | --- | --- |
+| `tagly_order_pay` | `en_US` | `UTILITY` | Body `Your order at {{1}} is ready. Total: {{2}}. Tap below to pay.` plus URL button **Pay Now** |
+| `tagly_redirect_vendor` | `en_US` | `UTILITY` | Body `Please chat {{1}} directly at {{2}} to continue your order.` |
+
+- `tagly_order_pay`: `{{1}}` = business name, `{{2}}` = formatted order total (for example `NGN 5,000`). Meta only permits one variable appended to a fixed URL base, so the **Pay Now** button URL is `https://www.usetagly.link/api/payments/redirect?to={{1}}`. At send time the button parameter is the percent-encoded Paystack/Flutterwave payment URL. `/api/payments/redirect` only redirects to URLs that already exist in `orders.payment_link`, so it cannot be used as an open redirect. Creation samples: `DamiCo`, `NGN 5,000`, `https://paystack.com/pay/example`.
+- `tagly_redirect_vendor`: `{{1}}` = business name, `{{2}}` = vendor WhatsApp number. Creation samples: `DamiCo`, `+2349168961220`.
+
+Create or check both templates with:
+
+```bash
+npm run whatsapp:setup-templates
+```
+
+The script requires `WHATSAPP_WABA_ID` and `META_SYSTEM_USER_TOKEN` (optional `META_GRAPH_VERSION`, default `v22.0`). It calls `POST /{WHATSAPP_WABA_ID}/message_templates`, skips templates that already exist by name/language, and then lists both with their Meta status (`PENDING`, `APPROVED`, etc.). Tagly does not poll Meta for approval; check WhatsApp Manager until both are approved.
+
+## Per-vendor order Flow (helper)
 
 | Item | Value |
 | --- | --- |
@@ -376,7 +394,7 @@ The Flow is static: it declares `business_name`, `items`, `total` and `order_id`
 
 The payment step is not a second Flow screen. When the customer taps **Complete Order**, Tagly sends a WhatsApp interactive URL button with the Paystack/Flutterwave payment link. See [Payment completion handler](#payment-completion-handler) below.
 
-## Provisioning
+## Provisioning the per-vendor Flow
 
 The setup route creates the Flow and template with the business's own WABA ID and access token:
 
@@ -446,18 +464,23 @@ Meta can create the Flow as `DRAFT` and reject the publish step. Common causes a
 
 Templates also start in `PENDING` review at Meta. Tagly stores the creation status but does not poll Meta for approval, so check WhatsApp Manager until the template is `APPROVED`.
 
-## Sending the order Flow
+## Voice post-call delivery: `tagly_order_pay`
 
-`finalizeVoiceOrder` in `lib/voice/order.ts` calls `sendOrderFlowMessage` after saving the order and payment link. The message depends on the customer-service window:
+The voice post-call flow no longer calls `sendOrderFlowMessage` from `finalizeVoiceOrder`. During the call, `submit_order` creates the pending order with `deliver: false`, so no WhatsApp message is sent while the caller is on the phone.
 
-| Window | Message |
-| --- | --- |
-| Open — the customer has an inbound WhatsApp user message for this business in the last 24 hours | Interactive Flow message (`type: "interactive"`, `interactive.type: "flow"`) sent directly |
-| Closed | `tagly_order_flow` template message with a `FLOW` button |
+After the call ends, `handleEndOfCallReport` calls `deliverVoiceOrder({ callSid })`:
 
-Both paths set `flow_token` to `tagly-order-<order_id>` and pass `business_name`, `items`, `total` and `order_id` as the `ORDER_SUMMARY` data. The interactive path uses `flow_action_payload`; the template path uses the button component's `action.flow_action_data`.
+1. Loads the order by `meta_message_id = voice:<call_sid>` (or the remembered order ID).
+2. Uses `orders.customer_whatsapp` (the number the caller gave after the first `submit_order` call), falling back to the customer phone.
+3. Generates or reuses the Paystack/Flutterwave payment link and saves it on the order.
+4. Sends `tagly_order_pay` from the Tagly admin WABA (`TAGLY_WHATSAPP_PHONE_NUMBER_ID` + `TAGLY_WHATSAPP_ACCESS_TOKEN`) with the business name, total and the percent-encoded payment URL in the **Pay Now** button.
+5. On success updates `status = "awaiting_payment"`, `voice_payment_sent_at` and `voice_payment_method = "tagly_order_pay"`.
 
-If the Flow is not configured, not published, or the template is missing or rejected, Tagly falls back to the previous plain-text summary (when WhatsApp can accept it) and then Termii SMS. `finalizeVoiceOrder` logs `whatsapp_order_flow_sent` and `whatsapp_flow_channel` in its result.
+If the admin template cannot be sent (missing env, template not approved, Meta error, no payment link), delivery falls back to a plain-text summary from the vendor's connected WABA and then Termii SMS. Orders already in `awaiting_payment` are skipped on retries. `/api/voice/order` (legacy call-end route) calls `finalizeVoiceOrder` with delivery enabled, so it uses the same post-call delivery path.
+
+## Per-vendor order Flow helper
+
+`sendOrderFlowMessage` in `lib/whatsapp/order-flow.ts` still exists for the per-vendor order-summary Flow. It sends an interactive Flow inside the customer-service window or `tagly_order_flow` outside it, and `POST /api/whatsapp/flow-complete` handles the completion. Setup is the Flow route/script described above (`npm run whatsapp:setup-flow`). The voice post-call path does not call this helper; it sends `tagly_order_pay` from the Tagly admin number instead.
 
 ## Payment completion handler
 
@@ -506,11 +529,28 @@ The handler (`handleOrderFlowCompletion` in `lib/whatsapp/order-flow.ts`):
 
 If no Paystack/Flutterwave link can be created, the handler sends a short text fallback and returns `502 payment link unavailable.`. The relay is not asked to send the button; Tagly sends it directly.
 
+## Inbound handler for the Tagly number
+
+The Tagly admin WhatsApp number is not a vendor WABA and never runs the business AI agent. When a customer messages `TAGLY_WHATSAPP_PHONE_NUMBER_ID`:
+
+- `/api/channel-message` checks `isTaglyAdminPhoneNumber` before tenant lookup and calls `handleTaglyAdminInbound` (the Node-RED relay stops when it receives `{ "handled": true }`, so no extra relay reply is sent).
+- `POST /api/webhooks/meta` detects the same phone number ID and calls the handler directly instead of forwarding to `/api/process-whatsapp`.
+
+`handleTaglyAdminInbound` (`lib/whatsapp/tagly-admin.ts`):
+
+1. Matches the sender's normalized phone against `customers.phone_normalized` and `orders.customer_whatsapp`.
+2. Loads the latest order and checks that its status is active — `awaiting_payment`, `pending`, `approved`, `paid` (declined and cancelled orders are skipped).
+3. Resolves the vendor's WhatsApp number from `businesses.whatsapp_display_phone_number`, fetching `display_phone_number` from Meta with the vendor's stored token if needed (connect also stores it during onboarding), with the business phone as fallback.
+4. Sends `tagly_redirect_vendor` from the Tagly admin number. If the template is still pending or unavailable, it sends a plain-text redirect from the Tagly admin number because the customer just messaged us (open 24-hour window).
+5. Logs `tagly_admin_redirect_sent` / `channel_message_tagly_admin` with the order and message IDs.
+
+The vendor's own connected WhatsApp Business number (saved via Embedded Signup) continues to receive and answer ongoing customer messages through the Node-RED relay and `/api/channel-message` with the full AI agent.
+
 ## What Tagly still does not do
 
 - There is no dashboard template manager, no template CRUD API and no way to submit arbitrary templates.
-- There are no Marketing templates, broadcasts, reminders or re-engagement campaigns. The order Flow template is the only template Tagly provisions.
-- Approval status and Flow health are not automatically synced into the dashboard or database. Flow `BLOCKED`/`THROTTLED` states and template rejection surface as send errors and fall back to SMS.
+- There are no Marketing templates, broadcasts, reminders or re-engagement campaigns. The only templates Tagly provisions are the two Tagly admin Utility templates and the per-vendor order Flow template.
+- Approval status and Flow health are not automatically synced into the dashboard or database. Flow `BLOCKED`/`THROTTLED` states and template rejection surface as send errors and fall back to plain text/SMS.
 - Paystack/Flutterwave payments are not reconciled back into `orders.payment_status`; see [Payment confirmation](/docs/payments/payment-confirmation).
 
 ## WhatsApp relay replies

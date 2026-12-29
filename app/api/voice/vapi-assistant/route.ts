@@ -6,7 +6,7 @@ import {
   matchBusiness,
   matchBusinessWithProductsByVoiceCode,
 } from "@/lib/voice/business";
-import { finalizeVoiceOrder } from "@/lib/voice/order";
+import { deliverVoiceOrder, finalizeVoiceOrder } from "@/lib/voice/order";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -141,8 +141,12 @@ function buildVapiInstructions(
         ? `Available businesses: ${businessNames.join(", ")}.`
         : "No businesses are available right now; apologise warmly and end the call politely.",
     "Once the caller has confirmed the code and match_business has returned the catalog, follow the business instructions and pass its business_id when calling submit_order.",
-    "If the caller wants to order, confirm each item and quantity, then collect: delivery address, callback phone number, and the caller's name, then call submit_order. Do not call it twice for the same order.",
-    "After submit_order succeeds, confirm the order briefly and warmly, and say the payment link will be sent by WhatsApp or SMS right after the call.",
+    "If the caller wants to order, confirm each item and quantity, then collect: delivery address, callback phone number, and the caller's name, then call submit_order once WITHOUT customer_whatsapp. Do not ask for the WhatsApp number before this first submit_order call.",
+    'After the first submit_order succeeds, say exactly: "Please type your WhatsApp number so I can send you the payment link." Then stop and wait for the caller to say their WhatsApp number or type it on the keypad and press #.',
+    "Capture the WhatsApp number from the caller's speech transcript or from the keypad entry message. If they use the keypad, use only the digits from \"User's Keypad Entry: ...\" and ignore any label. If they say the number, convert spoken digits into the phone number.",
+    "Once you have the WhatsApp number, call submit_order a second time with the same items, address, phone, business_id and notes plus customer_whatsapp set to the captured digits. Do not call submit_order a third time for this order.",
+    "If the caller refuses to give a WhatsApp number, call submit_order again without customer_whatsapp and tell them the payment details will be sent to the callback number by SMS after the call.",
+    "After the final submit_order succeeds, confirm briefly and warmly that the order is saved and the payment link will be sent on WhatsApp right after the call. Never say a WhatsApp message or payment link was sent during the call; the backend sends it only after the call ends.",
     "If the caller asks for a human or is upset, apologise and say the shop owner will call them back.",
   ].join("\n");
 }
@@ -195,7 +199,7 @@ const SUBMIT_ORDER_TOOL = {
   function: {
     name: "submit_order",
     description:
-      "Save the caller's order. Call once you have the items with quantities, the delivery address, and a callback phone number.",
+      "Save the caller's order. Call once with items, quantities, delivery address and callback phone after collecting them. After the caller gives their WhatsApp number, call it again with the same details plus customer_whatsapp.",
     parameters: {
       type: "object",
       properties: {
@@ -213,6 +217,11 @@ const SUBMIT_ORDER_TOOL = {
         address: { type: "string", description: "Delivery address" },
         phone: { type: "string", description: "Callback phone number" },
         customer_name: { type: "string", description: "Caller's name" },
+        customer_whatsapp: {
+          type: "string",
+          description:
+            "Caller's WhatsApp number for the post-call payment link. Capture digits from speech or from a keypad entry; include country code when spoken.",
+        },
         notes: { type: "string" },
         business_id: {
           type: "string",
@@ -551,24 +560,29 @@ async function handleSubmitOrder(args: JsonMap, ctx: { callId: string; callerPho
   }
 
   const phone = text(args.phone, 40);
+  const customerWhatsapp = text(args.customer_whatsapp, 40);
   const result = await finalizeVoiceOrder(
     {
       call_sid: ctx.callId,
       from: ctx.callerPhone,
       business_id: businessId,
       transcript: text(args.transcript, 8000) || `Voice order from ${phone || ctx.callerPhone || "caller"}`,
+      customer_whatsapp: customerWhatsapp,
       order: {
         items: Array.isArray(args.items) ? args.items : [],
         address: text(args.address, 500),
         phone,
         customer_name: text(args.customer_name, 200),
         notes: text(args.notes, 500),
+        customer_whatsapp: customerWhatsapp,
       },
     },
-    "voice_vapi_tool_submit_order"
+    "voice_vapi_tool_submit_order",
+    // Nothing is sent during the call: end-of-call-report triggers delivery.
+    { deliver: false }
   );
 
-  if (result.body.ok) rememberOrder(ctx.callId, result.body.order ?? result.body);
+  if (result.body.ok) rememberOrder(ctx.callId, result.body);
   console.log(
     JSON.stringify({
       event: "voice_vapi_tool_submit_order_result",
@@ -577,6 +591,7 @@ async function handleSubmitOrder(args: JsonMap, ctx: { callId: string; callerPho
       matched_business_id: businessId,
       status: result.status,
       ok: Boolean(result.body.ok),
+      has_customer_whatsapp: customerWhatsapp.replace(/\D/g, "").length >= 7,
     })
   );
   return result.body;
@@ -649,10 +664,10 @@ async function handleToolCalls(message: VapiMessage) {
   return jsonResponse({ results });
 }
 
-function handleEndOfCallReport(message: VapiMessage) {
+async function handleEndOfCallReport(message: VapiMessage) {
   const { callId, callerPhone } = callContext(message);
   const matched = callId ? matchedBusinessByCall.get(callId) : undefined;
-  const order = callId ? lastOrderByCall.get(callId) ?? null : null;
+  const rememberedOrder = callId ? lastOrderByCall.get(callId) ?? null : null;
   const transcript =
     text(message.artifact?.transcript, 12000) || text(message.transcript, 12000);
 
@@ -664,15 +679,64 @@ function handleEndOfCallReport(message: VapiMessage) {
       transcript,
       matched_business_id: matched?.id ?? null,
       matched_business_name: matched?.name ?? null,
-      order,
+      order: rememberedOrder,
     })
   );
+
+  // Post-call delivery: runs only now, after the call has ended. The order
+  // was created by submit_order without sending anything; this finds it by
+  // call ID (or remembered order ID), generates/reuses the payment link and
+  // sends tagly_order_pay from the Tagly admin WABA.
+  let delivery: Awaited<ReturnType<typeof deliverVoiceOrder>> | null = null;
+  try {
+    const rememberedOrderId =
+      rememberedOrder &&
+      typeof rememberedOrder === "object" &&
+      typeof (rememberedOrder as { order_id?: unknown }).order_id === "string"
+        ? (rememberedOrder as { order_id: string }).order_id
+        : null;
+    if (callId || rememberedOrderId) {
+      delivery = await deliverVoiceOrder({
+        callSid: callId || null,
+        orderId: rememberedOrderId,
+      });
+      console.log(
+        JSON.stringify({
+          event: "voice_vapi_post_call_delivery",
+          call_sid: callId || null,
+          order_id: delivery.orderId,
+          ok: delivery.ok,
+          notified_via: delivery.notifiedVia,
+          delivery_method: delivery.deliveryMethod,
+          tagly_template_sent: delivery.taglyTemplateSent,
+          order_status: delivery.orderStatus,
+          error: delivery.error ?? null,
+        })
+      );
+    }
+  } catch (error) {
+    console.error("[voice/vapi] post-call delivery failed", {
+      call_sid: callId || null,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 
   if (callId) {
     matchedBusinessByCall.delete(callId);
     lastOrderByCall.delete(callId);
   }
-  return jsonResponse({ ok: true });
+  return jsonResponse({
+    ok: true,
+    delivery: delivery
+      ? {
+          order_id: delivery.orderId,
+          notified_via: delivery.notifiedVia,
+          delivery_method: delivery.deliveryMethod,
+          tagly_template_sent: delivery.taglyTemplateSent,
+          order_status: delivery.orderStatus,
+        }
+      : null,
+  });
 }
 
 /**

@@ -11,6 +11,10 @@ import {
 import { checkChannelRateLimit } from "@/lib/channel/rate-limit";
 import { runBusinessAgent } from "@/lib/chat/agent";
 import type { WhatsAppReplyPayload } from "@/lib/chat/interactive";
+import {
+  handleTaglyAdminInbound,
+  isTaglyAdminPhoneNumber,
+} from "@/lib/whatsapp/tagly-admin";
 
 export const runtime = "nodejs"; // node:crypto in the auth helper
 export const dynamic = "force-dynamic";
@@ -165,6 +169,39 @@ export async function POST(req: Request) {
   }
 
   try {
+    // 0. Tagly admin number: never run the business AI. It only sends
+    //    tagly_redirect_vendor for the sender's latest active order.
+    if (isTaglyAdminPhoneNumber(phoneNumberId)) {
+      const adminInbound = await handleTaglyAdminInbound({
+        senderId,
+        senderName,
+        message,
+        messageId,
+      });
+      console.log(
+        JSON.stringify({
+          event: "channel_message_tagly_admin",
+          sender_id: senderId,
+          message_id: messageId,
+          matched: adminInbound.matched,
+          order_id: adminInbound.orderId ?? null,
+          sent: adminInbound.sent,
+          template: adminInbound.template,
+          fallback_text: adminInbound.fallbackText,
+          error: adminInbound.error ?? null,
+        })
+      );
+      // handled=true tells the Node-RED relay not to send any reply of its
+      // own; Tagly already sent the redirect template/text via Graph API.
+      return channelJson({
+        handled: true,
+        matched: adminInbound.matched,
+        sent: adminInbound.sent,
+        template: adminInbound.template,
+        fallback_text: adminInbound.fallbackText,
+      });
+    }
+
     // 1. Tenant resolution: phone_number_id -> business.
     //    Never create a business here.
     const business = await findBusinessByWhatsAppPhoneId(phoneNumberId);

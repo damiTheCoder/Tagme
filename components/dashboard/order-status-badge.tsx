@@ -7,5 +7,7 @@ export function OrderStatusBadge({ status }: { status: string }) {
     return <Badge variant="gray">declined</Badge>;
   if (status === "fulfilled")
     return <Badge variant="default">fulfilled</Badge>;
+  if (status === "awaiting_payment")
+    return <Badge variant="amber">awaiting payment</Badge>;
   return <Badge variant="amber">pending</Badge>;
 }
