@@ -7,9 +7,17 @@
     "start": "node boot.js"
   },
   "dependencies": {
-    "node-red": "5.0.10"
+    "node-red": "5.0.12"
   },
   "engines": {
     "node": ">=22.9"
+  },
+  "overrides": {
+    "semver": "7.8.6",
+    "axios": "1.23.0",
+    "parse5": "8.1.1",
+    "parse5-htmlparser2-tree-adapter": "8.0.2",
+    "parse5-parser-stream": "8.1.1",
+    "css-what": "8.1.0"
   }
 }
