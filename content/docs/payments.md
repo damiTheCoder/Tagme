@@ -298,18 +298,23 @@ Bank details are not sent by email, SMS or WhatsApp. Web-chat order payment happ
 
 ## Voice: WhatsApp or SMS follow-up
 
-After `finalizeVoiceOrder` saves a voice order it calls `createPaymentLink` to get a Paystack or Flutterwave URL, then composes one summary message:
-
-> Hi {name}, thanks for your order from {business}. {qty}x {item}, …. Total: {currency} {total}. Pay securely here: {url}
-
-If no provider returned a link, the last sentence is `We’ll send your payment details shortly.` The total is formatted with `toLocaleString("en-NG")`.
+After `finalizeVoiceOrder` saves a voice order it calls `createPaymentLink` to get a Paystack or Flutterwave URL, stores it on the order (`payment_link`, `payment_provider`, `payment_reference`) and prepares the follow-up.
 
 Delivery is attempted in this order:
 
-1. **WhatsApp direct send.** If the business is connected, has a saved access token and phone number ID, and the callback phone has at least seven digits, Tagly calls the Graph API `messages` endpoint with the business's stored credentials using `META_GRAPH_VERSION` (default `v22.0`). This does not go through the relay.
-2. **Termii SMS.** If WhatsApp was not sent and the phone has at least seven digits, Tagly calls `sendTermiiSms`. That requires `TERMII_API_KEY`; it uses `TERMII_SENDER_ID` (default `Tagly`) and `TERMII_CHANNEL` (default `generic`). Numbers shorter than seven digits are rejected before sending.
+1. **WhatsApp order Flow.** When the business has a configured and `PUBLISHED` Flow (`tagly_order_summary`), `sendOrderFlowMessage` sends:
+   - an interactive Flow message directly when the customer has an inbound WhatsApp message in the last 24 hours; or
+   - the `tagly_order_flow` Utility template when the 24-hour window is closed.
+   
+   The Flow shows the business, items and total. When the customer taps **Complete Order**, `POST /api/whatsapp/flow-complete` (fed by the relay or the Meta webhook bridge) reuses the saved payment link or creates one and sends a WhatsApp interactive URL button — **Pay Now** — to the Paystack/Flutterwave link. The order Flow only sends when its Flow status is `PUBLISHED`; outside the window the template must also exist and be approved by Meta. See [Message templates](/docs/whatsapp-integration/message-templates).
+2. **WhatsApp direct text fallback.** If the Flow is not configured/published or a Flow send fails, Tagly composes one summary message:
+   
+   > Hi {name}, thanks for your order from {business}. {qty}x {item}, …. Total: {currency} {total}. Pay securely here: {url}
+   
+   If no provider returned a link, the last sentence is `We’ll send your payment details shortly.` If the business is connected, has a saved access token and phone number ID, and the callback phone has at least seven digits, Tagly calls the Graph API `messages` endpoint using `META_GRAPH_VERSION` (default `v22.0`). This does not go through the relay.
+3. **Termii SMS.** If WhatsApp did not succeed and the phone has at least seven digits, Tagly calls `sendTermiiSms`. That requires `TERMII_API_KEY`; it uses `TERMII_SENDER_ID` (default `Tagly`) and `TERMII_CHANNEL` (default `generic`). Numbers shorter than seven digits are rejected before sending.
 
-The result is returned as `notified_via` in the tool result and logs:
+The result is returned as `notified_via` in the tool result and logs, alongside `whatsapp_flow_sent` and `whatsapp_flow_channel` (`"interactive"`, `"template"` or `null`):
 
 | Value | Meaning |
 | --- | --- |
@@ -317,7 +322,7 @@ The result is returned as `notified_via` in the tool result and logs:
 | `"sms"` | Termii send succeeded |
 | `null` | Neither channel was available or both failed |
 
-`payment_link` is the URL or `null`, and `payment_provider` is `"paystack"`, `"flutterwave"` or `null`.
+`payment_link` is the URL or `null`, and `payment_provider` is `"paystack"`, `"flutterwave"` or `null`. The link stored in an interactive URL button is not verified or reconciled back into `orders.payment_status`; confirm payment in the provider dashboard as described in [Payment confirmation](/docs/payments/payment-confirmation).
 
 The Vapi assistant prompt tells the caller that the payment link will be sent by WhatsApp or SMS right after the call, so the follow-up is expected even though the caller does not read the link during the call.
 

@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "voice": "node voice-server/server.mjs"
+    "voice": "node voice-server/server.mjs",
+    "whatsapp:setup-flow": "node scripts/setup-whatsapp-order-flow.mjs"
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^3.0.91",

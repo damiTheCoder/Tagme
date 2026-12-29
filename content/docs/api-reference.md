@@ -1,5 +1,5 @@
 <!-- @article available-api-endpoints -->
-Tagly's backend is a set of Next.js App Router route handlers under `app/api/`. There are 24 route files exporting 27 HTTP handlers at the time of writing. They serve the Tagly web app, the Node-RED WhatsApp relay, the voice bridge and the payment providers. They are not a versioned public API.
+Tagly's backend is a set of Next.js App Router route handlers under `app/api/`. There are 26 route files exporting 29 HTTP handlers at the time of writing. They serve the Tagly web app, the Node-RED WhatsApp relay, the voice bridge, the WhatsApp order Flow and the payment providers. They are not a versioned public API.
 
 ## What kind of API this is
 
@@ -45,14 +45,16 @@ The table below groups handlers by how a caller is authenticated. The exact rule
 | `POST` | `/api/whatsapp/connect` | Connects the owner's WhatsApp Business number using an Embedded Signup code or a Facebook login token |
 | `POST` | `/api/whatsapp/disconnect` | Clears stored WhatsApp credentials and marks the business disconnected |
 
-## Relay endpoints (TAGLY_SECRET required)
+## Relay and WhatsApp Flow endpoints (TAGLY_SECRET required)
 
-These four handlers are called by the Node-RED relay or the legacy voice server with `Authorization: Bearer ${TAGLY_SECRET}`. Every response carries `Cache-Control: no-store`.
+These handlers are called by the Node-RED relay or the legacy voice server with `Authorization: Bearer ${TAGLY_SECRET}`. Every response carries `Cache-Control: no-store`. `/api/whatsapp/order-flow/setup` also accepts a signed-in owner session instead of the bearer secret.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/channel-account?phone_number_id=…` | Resolves a Meta phone number ID to the business ID and its WhatsApp access token |
 | `POST` | `/api/channel-message` | Processes one inbound WhatsApp message and returns a reply or interactive payload |
+| `POST` | `/api/whatsapp/flow-complete` | Handles an `nfm_reply` from the order-summary Flow; reuses/creates the payment link and sends the URL button |
+| `POST` | `/api/whatsapp/order-flow/setup` | Creates the per-WABA `tagly_order_summary` Flow and `tagly_order_flow` Utility template, then stores their IDs on the business |
 | `POST` | `/api/voice/match` | Legacy voice route: matches a transcript or caller history to a business and returns voice instructions |
 | `POST` | `/api/voice/order` | Legacy voice route: runs `finalizeVoiceOrder` on a collected order |
 
@@ -68,7 +70,7 @@ These four handlers are called by the Node-RED relay or the legacy voice server 
 | --- | --- | --- | --- |
 | `POST` | `/api/webhooks/bachs` | Bachs HMAC signature | Applies payment, subscription and Connect-account events |
 | `GET` | `/api/webhooks/meta` | `hub.verify_token` compared to `META_VERIFY_TOKEN` | Answers Meta's webhook verification challenge |
-| `POST` | `/api/webhooks/meta` | None | Legacy Meta receiver; forwards the first text message asynchronously to `/api/process-whatsapp` |
+| `POST` | `/api/webhooks/meta` | None | Legacy Meta receiver; forwards text messages to `/api/process-whatsapp` and handles Flow `nfm_reply` completions |
 | `POST` | `/api/webhooks/opay` | None (manual-test stub) | Inserts a `transactions` row and can mark an order paid |
 | `POST` | `/api/voice/vapi-assistant` | None (Vapi server webhook) | Serves Vapi `assistant-request`, `tool-calls` and `end-of-call-report` events |
 | `GET`, `POST` | `/api/voice/inbound` | None | Legacy Twilio webhook returning TwiML that opens a media stream |
@@ -80,7 +82,7 @@ See [Webhooks](/docs/api-reference/webhooks) for request shapes and behaviour.
 
 - No versioned `/api/v1` surface and no API-key authentication for external developers.
 - No endpoints to list products, create orders or read orders for customers outside the conversation-token chat flow.
-- No WhatsApp template management endpoints.
+- No general WhatsApp template management endpoints; `/api/whatsapp/order-flow/setup` only provisions the single order-summary Flow and template.
 - No refund, payout or wallet endpoints.
 - No GraphQL endpoint, MCP server or public webhook subscription system for third parties.
 - No `OPTIONS` handlers and no CORS configuration for the API routes.
@@ -104,7 +106,7 @@ Every Tagly endpoint authenticates with one of a small set of mechanisms: a dash
 | Mechanism | Credential | Used by |
 | --- | --- | --- |
 | Dashboard session | Supabase Auth cookie | All session routes under `/api/dashboard`, `/api/products`, `/api/push`, `/api/whatsapp` and `/api/checkout/subscription` |
-| Relay shared secret | `Authorization: Bearer ${TAGLY_SECRET}` | `/api/channel-account`, `/api/channel-message`, `/api/voice/match`, `/api/voice/order` |
+| Relay shared secret | `Authorization: Bearer ${TAGLY_SECRET}` | `/api/channel-account`, `/api/channel-message`, `/api/voice/match`, `/api/voice/order`, `/api/whatsapp/flow-complete`, `/api/whatsapp/order-flow/setup` (bearer mode) |
 | Push send secret | `Authorization: Bearer ${PUSH_SEND_SECRET}` | `/api/push/send` |
 | Conversation token | Opaque token signed with `CHAT_TOKEN_SECRET` | `/api/chat`, `/api/chat/interact`, `/api/chat/history` |
 | Bachs signature | `x-bachs-signature` + `x-bachs-timestamp` HMAC | `/api/webhooks/bachs` |
@@ -209,7 +211,7 @@ All comparisons are constant-time. If `BACHS_WEBHOOK_SECRET` is unset, every req
 
 `GET /api/webhooks/meta` compares the trimmed `hub.verify_token` query value with the trimmed `META_VERIFY_TOKEN` environment variable. When `hub.mode` is `subscribe` and the tokens match, the route responds with the `hub.challenge` value as `text/plain` and status `200`. Anything else returns `403 { "ok": false, "error": "Verification failed." }`.
 
-`POST /api/webhooks/meta` does **not** verify `X-Hub-Signature-256` or any other signature. It accepts the request body and always responds `{ "received": true }`.
+`POST /api/webhooks/meta` does **not** verify `X-Hub-Signature-256` or any other signature. It accepts the request body and always responds `{ "received": true }`. Interactive `nfm_reply` messages from the order-summary Flow are passed to `handleOrderFlowCompletion` (the same handler as `POST /api/whatsapp/flow-complete`) without waiting for the result.
 
 ## Deliberately unauthenticated routes
 
@@ -273,11 +275,12 @@ The route accepts the request only when `hub.mode` is exactly `subscribe`, `hub.
 1. Parses the body as JSON; a parse failure still returns `{ "received": true }`.
 2. Reads only the first entry and first change: `entry[0].changes[0].value`.
 3. Requires `object === "whatsapp_business_account"` and a non-empty `messages` array; otherwise it returns `{ "received": true }`.
-4. Takes the first message's `from` and text:
+4. If the first message is an interactive `nfm_reply` with `response_json`, calls `handleOrderFlowCompletion` with the sender, `metadata.phone_number_id`, response JSON and message ID, then returns `{ "received": true }` without waiting.
+5. Takes the first message's `from` and text:
    - for text messages, `text.body`;
-   - for interactive messages, `interactive.button_reply.id` or `interactive.list_reply.id`, rewritten locally as `[User clicked: <replyId>]`.
-5. Takes `metadata.phone_number_id` from the same `value` object.
-6. If a sender and text were found, fires a `fetch` to `/api/process-whatsapp` on the same origin with `{ from, text, phoneNumberId }` and does not wait for the result.
+   - for interactive reply messages, `interactive.button_reply.id` or `interactive.list_reply.id`, rewritten locally as `[User clicked: <replyId>]`.
+6. Takes `metadata.phone_number_id` from the same `value` object.
+7. If a sender and text were found, fires a `fetch` to `/api/process-whatsapp` on the same origin with `{ from, text, phoneNumberId }` and does not wait for the result.
 
 The handler always responds `{ "received": true }`, including when the forwarded request fails. There is no signature verification, no status-call handling, no media handling, and no retry or queue if the fire-and-forget call fails.
 

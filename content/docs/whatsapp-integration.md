@@ -352,24 +352,170 @@ There is also no QR code display, display-name editing, verified-name management
 - [Message templates](/docs/whatsapp-integration/message-templates)
 
 <!-- @article message-templates -->
-Message templates are pre-approved messages that businesses can send outside a customer's 24-hour messaging window on WhatsApp. Tagly does not currently support them.
+Tagly supports one WhatsApp Flow Utility template for orders, `tagly_order_flow`, paired with the `tagly_order_summary` Flow. It is provisioned per WABA and used after a voice order or other `finalizeVoiceOrder` order is created. Tagly still does not have a general template manager, editor or broadcast system.
 
-## Current status
+## What exists
 
-:::warning[Not implemented]
-Tagly does not create, list, submit, edit or send WhatsApp message templates. There is no template manager in the dashboard and no template API route in the codebase.
+| Item | Value |
+| --- | --- |
+| Flow name | `tagly_order_summary` |
+| Flow JSON version | `7.3` |
+| Flow screen | `ORDER_SUMMARY` (terminal, completes with `order_id`) |
+| Template name | `tagly_order_flow` |
+| Template language | `en_US` |
+| Template category | `UTILITY` |
+| Template button | `FLOW`, text `Review & Pay`, `flow_action: "navigate"`, `navigate_screen: "ORDER_SUMMARY"` |
+
+The Flow is static: it declares `business_name`, `items`, `total` and `order_id` in its screen data and receives those values with each message. It does not use a Flow Data Endpoint, so no `data_api_version` or `endpoint_uri` is configured.
+
+`ORDER_SUMMARY` shows:
+
+- Heading: `Order Confirmation`
+- Business, items and total from the order
+- A `Complete Order` footer button whose `complete` payload is `{ "order_id": "${data.order_id}" }`
+
+The payment step is not a second Flow screen. When the customer taps **Complete Order**, Tagly sends a WhatsApp interactive URL button with the Paystack/Flutterwave payment link. See [Payment completion handler](#payment-completion-handler) below.
+
+## Provisioning
+
+The setup route creates the Flow and template with the business's own WABA ID and access token:
+
+```http
+POST /api/whatsapp/order-flow/setup
+Authorization: Bearer <TAGLY_SECRET>
+Content-Type: application/json
+
+{ "business_id": "<business uuid>" }
+```
+
+The route also accepts a signed-in owner session instead of the bearer secret; a session can only configure its own business. The operator script does the same work directly against Meta:
+
+```bash
+BUSINESS_ID=<business uuid> npm run whatsapp:setup-flow
+```
+
+The script reads the business's stored `whatsapp_business_account_id` and `whatsapp_access_token` from Supabase. Without a business row it accepts `META_WABA_ID` and `META_ACCESS_TOKEN` and prints the IDs for the environment fallback.
+
+### Meta calls
+
+1. Creates the Flow with `POST /{WABA_ID}/flows` using `name: "tagly_order_summary"`, `categories: ["OTHER"]`, `publish: true` and `flow_json`.
+2. Creates the template with `POST /{WABA_ID}/message_templates`:
+
+```json
+{
+  "name": "tagly_order_flow",
+  "language": "en_US",
+  "category": "UTILITY",
+  "components": [
+    { "type": "body", "text": "Your order is ready. Tap below to review and pay." },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "FLOW",
+          "text": "Review & Pay",
+          "flow_id": "<flow id>",
+          "flow_action": "navigate",
+          "navigate_screen": "ORDER_SUMMARY"
+        }
+      ]
+    }
+  ]
+}
+```
+
+### What gets stored
+
+The IDs are saved on the business row:
+
+| Column | Meaning |
+| --- | --- |
+| `whatsapp_order_flow_id` | Meta Flow ID |
+| `whatsapp_order_flow_status` | Last known Flow status, such as `DRAFT` or `PUBLISHED` |
+| `whatsapp_order_flow_template_id` | Meta template ID |
+| `whatsapp_order_flow_template_name` | `tagly_order_flow` |
+| `whatsapp_order_flow_template_language` | `en_US` |
+| `whatsapp_order_flow_template_status` | Status returned by Meta at creation, usually `PENDING` |
+| `whatsapp_order_flow_synced_at` | Last successful setup time |
+
+These columns come from `supabase/migration_23_whatsapp_order_flows.sql`. Optional environment fallbacks are `WHATSAPP_ORDER_FLOW_ID`, `WHATSAPP_ORDER_FLOW_TEMPLATE_NAME` and `WHATSAPP_ORDER_FLOW_TEMPLATE_LANGUAGE`.
+
+:::warning[Publishing can be blocked by Meta]
+Meta can create the Flow as `DRAFT` and reject the publish step. Common causes are WABA integrity checks or a broken payment method on the WhatsApp Business account. Tagly saves the draft Flow ID and status and returns `409` with Meta's message. Setup is safe to rerun: it reuses the Flow by name, tries to publish it again, and creates the template only after the Flow is `PUBLISHED`. Meta rejects template creation against a draft Flow (`error_subcode 2388142`).
 :::
 
-In particular, Tagly has no code for:
+Templates also start in `PENDING` review at Meta. Tagly stores the creation status but does not poll Meta for approval, so check WhatsApp Manager until the template is `APPROVED`.
 
-- Calling Meta's message template endpoints to create or fetch templates.
-- Submitting templates for Meta review or showing their approval status.
-- Sending template messages from the relay path or from dashboard actions.
-- Storing template names, languages or components on a business.
+## Sending the order Flow
 
-## What Tagly sends on WhatsApp instead
+`finalizeVoiceOrder` in `lib/voice/order.ts` calls `sendOrderFlowMessage` after saving the order and payment link. The message depends on the customer-service window:
 
-The assistant replies to inbound messages using the relay path. Those replies are free-form messages that exist inside the conversation:
+| Window | Message |
+| --- | --- |
+| Open — the customer has an inbound WhatsApp user message for this business in the last 24 hours | Interactive Flow message (`type: "interactive"`, `interactive.type: "flow"`) sent directly |
+| Closed | `tagly_order_flow` template message with a `FLOW` button |
+
+Both paths set `flow_token` to `tagly-order-<order_id>` and pass `business_name`, `items`, `total` and `order_id` as the `ORDER_SUMMARY` data. The interactive path uses `flow_action_payload`; the template path uses the button component's `action.flow_action_data`.
+
+If the Flow is not configured, not published, or the template is missing or rejected, Tagly falls back to the previous plain-text summary (when WhatsApp can accept it) and then Termii SMS. `finalizeVoiceOrder` logs `whatsapp_order_flow_sent` and `whatsapp_flow_channel` in its result.
+
+## Payment completion handler
+
+A completed Flow arrives at Meta as an interactive `nfm_reply`. The Node-RED relay forwards it to:
+
+```http
+POST /api/whatsapp/flow-complete
+Authorization: Bearer <TAGLY_SECRET>
+Content-Type: application/json
+
+{
+  "channel_account_id": "<phone_number_id>",
+  "sender_id": "<customer wa_id>",
+  "response_json": "{\"order_id\":\"<order uuid>\",\"flow_token\":\"tagly-order-<order uuid>\"}"
+}
+```
+
+`POST /api/webhooks/meta` also routes `nfm_reply` completions to the same handler without the relay.
+
+The handler (`handleOrderFlowCompletion` in `lib/whatsapp/order-flow.ts`):
+
+1. Parses `order_id` (and checks `flow_token` when it carries the `tagly-order-` prefix).
+2. Resolves the business by `phone_number_id` and verifies the order belongs to it.
+3. Verifies the sender matches the order customer's phone when a customer phone is stored.
+4. Returns `already_paid: true` without sending if the order is already paid; declines return `409 order was declined.`.
+5. Reuses `orders.payment_link` when it is already an HTTP(S) URL with provider `paystack` or `flutterwave`; otherwise calls `createPaymentLink` and saves `payment_link`, `payment_provider`, `payment_reference` and `whatsapp_flow_completed_at`.
+6. Sends the payment button through the Graph API using the business's stored WhatsApp credentials:
+
+```json
+{
+  "messaging_product": "whatsapp",
+  "to": "<customer_number>",
+  "type": "interactive",
+  "interactive": {
+    "type": "button",
+    "header": { "type": "text", "text": "Payment Required" },
+    "body": { "text": "Your order total is NGN 5,000. Tap below to pay." },
+    "action": {
+      "buttons": [
+        { "type": "url", "text": "Pay Now", "url": "<payment_link>" }
+      ]
+    }
+  }
+}
+```
+
+If no Paystack/Flutterwave link can be created, the handler sends a short text fallback and returns `502 payment link unavailable.`. The relay is not asked to send the button; Tagly sends it directly.
+
+## What Tagly still does not do
+
+- There is no dashboard template manager, no template CRUD API and no way to submit arbitrary templates.
+- There are no Marketing templates, broadcasts, reminders or re-engagement campaigns. The order Flow template is the only template Tagly provisions.
+- Approval status and Flow health are not automatically synced into the dashboard or database. Flow `BLOCKED`/`THROTTLED` states and template rejection surface as send errors and fall back to SMS.
+- Paystack/Flutterwave payments are not reconciled back into `orders.payment_status`; see [Payment confirmation](/docs/payments/payment-confirmation).
+
+## WhatsApp relay replies
+
+Assistant replies to inbound messages still use the relay path without templates:
 
 | Reply kind | Produced by | Delivered as |
 | --- | --- | --- |
@@ -378,27 +524,15 @@ The assistant replies to inbound messages using the relay path. Those replies ar
 | Carousel | `send_whatsapp_carousel` tool | Product cards with image, name, price and selection button |
 | List | `send_whatsapp_list` / legacy flow | Interactive list message |
 
-Owner notifications about approved or declined orders are also plain conversational messages sent through the relay (`notifyWhatsAppOrderOutcome`), and voice-order follow-ups are sent directly as text messages using the business's stored credentials.
-
-## What this means in practice
-
-- A customer must message the business first. Tagly does not have a mechanism to start a WhatsApp conversation proactively with a template.
-- If a customer has not interacted recently and Meta rejects a free-form delivery in the relay, Tagly has no template fallback to offer. The relay owns delivery behaviour for those messages.
-- Anything that requires an approved template — re-engagement campaigns, order-status broadcasts, reminders — is outside the product today.
-
-## Workarounds that do not require templates
-
-- Ask customers to message the business number first. Their inbound message opens a conversation the assistant can answer.
-- For customers who came through the web storefront, the storefront chat remains available at `/{slug}` regardless of WhatsApp's messaging window.
-- Owners can contact customers directly from WhatsApp Business Manager using their own approved tools if they need to reach someone outside Tagly.
-
-These workarounds do not add template support to Tagly; they simply avoid depending on it. Do not describe template messaging as a planned Tagly feature.
+Owner notifications about approved or declined orders remain plain conversational messages sent through the relay's `/order-update` endpoint. When a Flow is unavailable, the voice-order follow-up falls back to text and Termii SMS as described above.
 
 ## Related
 
 - [Sending messages](/docs/whatsapp-integration/sending-messages)
 - [Receiving messages](/docs/whatsapp-integration/receiving-messages)
 - [WhatsApp Business Platform overview](/docs/whatsapp-integration/whatsapp-business-platform-overview)
+- [Connection issues](/docs/troubleshooting/whatsapp-connection-issues)
+- [Payment confirmation](/docs/payments/payment-confirmation)
 
 <!-- @article receiving-messages -->
 Tagly can receive WhatsApp messages through two routes. The relay contract is the full-featured path. The direct Meta webhook is a thinner, partially implemented path that forwards to a legacy handler.

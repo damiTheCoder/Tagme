@@ -10,6 +10,12 @@ import {
   type VoiceProduct,
 } from "@/lib/voice/business";
 import { createPaymentLink, sendTermiiSms } from "@/lib/voice/payment";
+import {
+  buildOrderFlowData,
+  hasOpenWhatsAppWindow,
+  saveOrderPaymentLink,
+  sendOrderFlowMessage,
+} from "@/lib/whatsapp/order-flow";
 
 type OrderItemInput = { name?: unknown; quantity?: unknown };
 
@@ -254,6 +260,8 @@ export async function finalizeVoiceOrder(
       },
     });
 
+    if (payment) await saveOrderPaymentLink(created.order_id, payment);
+
     const itemLines = created.items
       .map((item) => `${item.quantity}x ${item.name}`)
       .join(", ");
@@ -267,6 +275,7 @@ export async function finalizeVoiceOrder(
     ].join(" ");
 
     let notifiedVia: "whatsapp" | "sms" | null = null;
+    let flowChannel: "template" | "interactive" | null = null;
     const canWhatsApp =
       business.whatsapp_connected &&
       Boolean(business.whatsapp_access_token) &&
@@ -274,13 +283,68 @@ export async function finalizeVoiceOrder(
       callbackPhone.length >= 7;
 
     if (canWhatsApp && business.whatsapp_phone_number_id && business.whatsapp_access_token) {
-      const ok = await sendWhatsAppText(
-        business.whatsapp_phone_number_id,
-        business.whatsapp_access_token,
-        callbackPhone,
-        summary
-      );
-      if (ok) notifiedVia = "whatsapp";
+      const windowOpen = await hasOpenWhatsAppWindow({
+        businessId: business.id,
+        customerId: customer.id,
+        phone: callbackPhone,
+      });
+      const flowData = buildOrderFlowData({
+        businessName: business.name,
+        items: created.items,
+        total: created.total,
+        currency: created.currency,
+        orderId: created.order_id,
+      });
+      const flowResult = await sendOrderFlowMessage({
+        business: {
+          id: business.id,
+          whatsapp_connected: business.whatsapp_connected,
+          whatsapp_phone_number_id: business.whatsapp_phone_number_id,
+          whatsapp_access_token: business.whatsapp_access_token,
+        },
+        orderId: created.order_id,
+        data: flowData,
+        recipient: callbackPhone,
+        customerId: customer.id,
+        withinWindow: windowOpen,
+      });
+
+      if (flowResult.ok) {
+        notifiedVia = "whatsapp";
+        flowChannel = flowResult.channel;
+      } else if (flowResult.reason === "not_configured") {
+        console.log(
+          JSON.stringify({
+            event: "whatsapp_order_flow_skipped",
+            order_id: created.order_id,
+            business_id: business.id,
+            reason: flowResult.reason,
+          })
+        );
+      } else {
+        console.error("[voice/order] whatsapp flow send failed", {
+          order_id: created.order_id,
+          business_id: business.id,
+          reason: flowResult.reason,
+          status: flowResult.status ?? null,
+          error: flowResult.error,
+        });
+      }
+
+      // Fall back to the legacy text message until the Flow is provisioned, or
+      // when a Flow send fails while the 24-hour customer-service window is open.
+      const shouldTryTextFallback =
+        !flowResult.ok &&
+        (flowResult.reason === "not_configured" || windowOpen);
+      if (shouldTryTextFallback) {
+        const ok = await sendWhatsAppText(
+          business.whatsapp_phone_number_id,
+          business.whatsapp_access_token,
+          callbackPhone,
+          summary
+        );
+        if (ok) notifiedVia = "whatsapp";
+      }
     }
 
     if (!notifiedVia && callbackPhone.length >= 7) {
@@ -303,6 +367,8 @@ export async function finalizeVoiceOrder(
       payment_provider: payment?.provider ?? null,
       payment_reference: payment?.reference ?? null,
       notified_via: notifiedVia,
+      whatsapp_flow_sent: flowChannel !== null,
+      whatsapp_flow_channel: flowChannel,
     };
 
     console.log(
@@ -325,6 +391,8 @@ export async function finalizeVoiceOrder(
         payment_link: payment?.url ?? null,
         payment_provider: payment?.provider ?? null,
         notified_via: notifiedVia,
+        whatsapp_flow_sent: flowChannel !== null,
+        whatsapp_flow_channel: flowChannel,
         order: orderLog,
       },
     };

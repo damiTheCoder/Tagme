@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { handleOrderFlowCompletion } from "@/lib/whatsapp/order-flow";
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -35,14 +36,45 @@ export async function POST(req: Request) {
   }
 
   const from = messages[0]?.from as string;
-  let text = messages[0]?.text?.body as string;
   const msgType = messages[0]?.type;
+  const phoneNumberId = value?.metadata?.phone_number_id as string | undefined;
+
+  // WhatsApp Flow completion (nfm_reply): the customer tapped "Complete Order"
+  // in ORDER_SUMMARY. Handle asynchronously so Meta gets its 200 immediately.
+  if (msgType === "interactive" && messages[0]?.interactive?.type === "nfm_reply") {
+    const nfm = messages[0]?.interactive?.nfm_reply;
+    if (from && nfm?.response_json) {
+      void handleOrderFlowCompletion({
+        phoneNumberId: phoneNumberId ?? null,
+        senderId: from,
+        response: nfm.response_json,
+        messageId: messages[0]?.id ?? null,
+      })
+        .then((result) => {
+          if (!result.ok) {
+            console.error("[meta webhook] flow completion failed", {
+              status: result.status,
+              error: result.error,
+              order_id: result.orderId ?? null,
+            });
+          }
+        })
+        .catch((error) => {
+          console.error(
+            "[meta webhook] flow completion error",
+            error instanceof Error ? error.message : error
+          );
+        });
+    }
+    return NextResponse.json({ received: true });
+  }
+
+  let text = messages[0]?.text?.body as string;
   if (!text && msgType === "interactive") {
     const inter = messages[0]?.interactive;
     const replyId = inter?.button_reply?.id ?? inter?.list_reply?.id;
     if (replyId) text = `[User clicked: ${replyId}]`;
   }
-  const phoneNumberId = value?.metadata?.phone_number_id as string | undefined;
   if (!from || !text) {
     return NextResponse.json({ received: true });
   }

@@ -1,0 +1,60 @@
+{
+  "version": "7.3",
+  "screens": [
+    {
+      "id": "ORDER_SUMMARY",
+      "title": "Order summary",
+      "terminal": true,
+      "success": true,
+      "data": {
+        "business_name": {
+          "type": "string",
+          "__example__": "Ada's Kitchen"
+        },
+        "items": {
+          "type": "string",
+          "__example__": "2x Jollof Rice, 1x Grilled Chicken"
+        },
+        "total": {
+          "type": "string",
+          "__example__": "NGN 7,500"
+        },
+        "order_id": {
+          "type": "string",
+          "__example__": "00000000-0000-0000-0000-000000000000"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextHeading",
+            "text": "Order Confirmation"
+          },
+          {
+            "type": "TextBody",
+            "text": "`'Business: ' ${data.business_name}`"
+          },
+          {
+            "type": "TextBody",
+            "text": "`'Items: ' ${data.items}`"
+          },
+          {
+            "type": "TextBody",
+            "text": "`'Total: ' ${data.total}`"
+          },
+          {
+            "type": "Footer",
+            "label": "Complete Order",
+            "on-click-action": {
+              "name": "complete",
+              "payload": {
+                "order_id": "${data.order_id}"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

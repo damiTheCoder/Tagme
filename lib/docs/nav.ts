@@ -116,10 +116,10 @@ export const DOC_NAV_SEED: NavSeedSection[] = [
         id: "message-templates",
         title: "Message templates",
         description:
-          "Current support for WhatsApp message templates in Tagly.",
-        status: "not-implemented",
+          "Order-summary WhatsApp Flow template support and current limits.",
+        status: "partial",
         statusNote:
-          "Tagly does not currently create, list, submit or send WhatsApp message templates.",
+          "Tagly can provision and send one Flow-based Utility template (tagly_order_flow) per WABA for order summaries. There is no general template manager, editor or broadcast system.",
       },
       {
         id: "receiving-messages",

@@ -28,7 +28,11 @@
     "swaggerDoc": "",
     "x": 170,
     "y": 120,
-    "wires": [["verify-fn"]]
+    "wires": [
+      [
+        "verify-fn"
+      ]
+    ]
   },
   {
     "id": "verify-fn",
@@ -44,7 +48,11 @@
     "libs": [],
     "x": 440,
     "y": 120,
-    "wires": [["verify-out"]]
+    "wires": [
+      [
+        "verify-out"
+      ]
+    ]
   },
   {
     "id": "verify-out",
@@ -68,15 +76,19 @@
     "swaggerDoc": "",
     "x": 180,
     "y": 220,
-    "wires": [["normalize-fn"]]
+    "wires": [
+      [
+        "normalize-fn"
+      ]
+    ]
   },
   {
     "id": "normalize-fn",
     "type": "function",
     "z": "tagly-wa-tab",
     "name": "Normalize + ACK",
-    "func": "const relaySecret = String(env.get(\"TAGLY_SECRET\") || \"\")\n  .trim()\n  .replace(/^(?:export\\s+)?TAGLY_SECRET\\s*=\\s*/i, \"\")\n  .replace(/^Bearer\\s+/i, \"\")\n  .replace(/^[\"']+|[\"']+$/g, \"\");\n\nconst body = msg.payload || {};\n\nconst ack = {\n  ...msg,\n  statusCode: 200,\n  headers: { \"Content-Type\": \"text/plain\" },\n  payload: \"OK\"\n};\n\nif (body.object !== \"whatsapp_business_account\") {\n  node.warn(\"Ignoring non-WhatsApp webhook\");\n  return [ack, null];\n}\n\n// WhatsApp batches deliveries: one POST can carry status updates and the new\n// message in separate entry/change objects. Scanning only entry[0].changes[0]\n// silently dropped taps that arrived alongside a delivery receipt, which is\n// exactly what happens right after we send an interactive message.\nlet value = null;\nlet message = null;\nconst entries = Array.isArray(body.entry) ? body.entry : [];\nfor (let i = 0; i < entries.length && !message; i += 1) {\n  const changes = entries[i] && Array.isArray(entries[i].changes) ? entries[i].changes : [];\n  for (let j = 0; j < changes.length; j += 1) {\n    const candidate = changes[j] && changes[j].value ? changes[j].value : null;\n    if (!candidate) continue;\n    const messages = Array.isArray(candidate.messages) ? candidate.messages : [];\n    if (messages.length === 0 || !messages[0]) continue;\n    value = candidate;\n    message = messages[0];\n    break;\n  }\n}\n\nif (!message) {\n  node.warn(\"Ignoring webhook without an inbound message (status updates only)\");\n  return [ack, null];\n}\n\nconst metadata = value.metadata || {};\n\nconst labels = {\n  btn_yes: \"Yes\",\n  btn_no: \"No\",\n  cancel: \"Cancel\",\n  pay_now: \"Pay Now\",\n  qty_custom: \"Custom\",\n  qty_1: \"1\",\n  qty_2: \"2\",\n  qty_3: \"3\",\n  qty_4: \"4\",\n  qty_5: \"5\"\n};\n\n// Turns a reply id + visible title into the plain text the AI expects. Ids are\n// preferred because they are stable; titles are the fallback for older sends.\nfunction selectionText(rawId, rawTitle) {\n  const id = String(rawId || \"\").trim();\n  const title = String(rawTitle || \"\").trim();\n  if (!id && !title) return \"\";\n  if (/^qty_\\d+$/.test(id)) return id.slice(4);\n  if (id.indexOf(\"select_product_\") === 0) {\n    return \"Selected: \" + id.slice(\"select_product_\".length);\n  }\n  // A product public id used directly as a row/button id (e.g. \"PRD-002\").\n  if (/^[A-Za-z]{2,6}[-_]\\d+$/.test(id)) return \"Selected: \" + id;\n  if (title) return title;\n  return labels[id] || id;\n}\n\nlet text = \"\";\nlet interactiveId = \"\";\nlet interactiveTitle = \"\";\n\nif (message.type === \"text\" && message.text) {\n  text = String(message.text.body || \"\").trim();\n} else if (message.type === \"interactive\" && message.interactive) {\n  // Reply buttons, list rows and carousel cards all arrive here.\n  const selection =\n    message.interactive.button_reply ||\n    message.interactive.list_reply ||\n    (Array.isArray(message.interactive.button_replies)\n      ? message.interactive.button_replies[0]\n      : null);\n  if (selection) {\n    interactiveId = String(selection.id || \"\").trim();\n    interactiveTitle = String(selection.title || \"\").trim();\n    text = selectionText(interactiveId, interactiveTitle);\n  }\n} else if (message.type === \"button\" && message.button) {\n  // Template/carousel quick replies arrive as type \"button\" with a payload.\n  interactiveId = String(message.button.payload || \"\").trim();\n  interactiveTitle = String(message.button.text || \"\").trim();\n  text = selectionText(interactiveId, interactiveTitle);\n} else if (message.type === \"template\" && message.template) {\n  const replies = Array.isArray(message.template.button_replies)\n    ? message.template.button_replies\n    : [];\n  if (replies[0]) {\n    interactiveId = String(replies[0].payload || replies[0].id || \"\").trim();\n    interactiveTitle = String(replies[0].text || \"\").trim();\n    text = selectionText(interactiveId, interactiveTitle);\n  }\n}\n\nif (!text) {\n  node.warn(\n    \"Ignoring unsupported inbound message type=\" +\n      message.type +\n      \" keys=\" +\n      Object.keys(message).join(\",\")\n  );\n  return [ack, null];\n}\n\nconst phoneNumberId = metadata.phone_number_id;\nconst senderId = message.from;\nif (!phoneNumberId || !senderId) {\n  node.warn(\"Missing phone_number_id or from\");\n  return [ack, null];\n}\n\nif (message.type !== \"text\") {\n  node.warn(\n    \"[relay] tap type=\" +\n      message.type +\n      \" id=\" +\n      (interactiveId || \"-\") +\n      \" title=\" +\n      (interactiveTitle || \"-\") +\n      \" -> \" +\n      text\n  );\n}\n\nconst contacts = Array.isArray(value.contacts) ? value.contacts : [];\nconst senderName = contacts[0] && contacts[0].profile ? contacts[0].profile.name : null;\nconst timestamp = message.timestamp\n  ? new Date(Number(message.timestamp) * 1000).toISOString()\n  : new Date().toISOString();\n\nconst relay = {\n  ...msg,\n  replyTo: senderId,\n  replyFromNumberId: phoneNumberId,\n  url: env.get(\"TAGLY_API_URL\") + \"/api/channel-message\",\n  headers: {\n    Authorization: \"Bearer \" + relaySecret,\n    \"Content-Type\": \"application/json\"\n  },\n  payload: {\n    channel: \"whatsapp\",\n    channel_account_id: phoneNumberId,\n    sender_id: senderId,\n    sender_name: senderName,\n    message: text,\n    message_type: message.type || \"unknown\",\n    interactive_id: interactiveId || null,\n    interactive_title: interactiveTitle || null,\n    timestamp: timestamp,\n    message_id: message.id || null\n  }\n};\n\nreturn [ack, relay];\n",
-    "outputs": 2,
+    "func": "const relaySecret = String(env.get(\"TAGLY_SECRET\") || \"\")\n  .trim()\n  .replace(/^(?:export\\s+)?TAGLY_SECRET\\s*=\\s*/i, \"\")\n  .replace(/^Bearer\\s+/i, \"\")\n  .replace(/^[\"']+|[\"']+$/g, \"\");\n\nconst body = msg.payload || {};\n\nconst ack = {\n  ...msg,\n  statusCode: 200,\n  headers: { \"Content-Type\": \"text/plain\" },\n  payload: \"OK\"\n};\n\nif (body.object !== \"whatsapp_business_account\") {\n  node.warn(\"Ignoring non-WhatsApp webhook\");\n  return [ack, null, null];\n}\n\n// WhatsApp batches deliveries: one POST can carry status updates and the new\n// message in separate entry/change objects. Scanning only entry[0].changes[0]\n// silently dropped taps that arrived alongside a delivery receipt, which is\n// exactly what happens right after we send an interactive message.\nlet value = null;\nlet message = null;\nconst entries = Array.isArray(body.entry) ? body.entry : [];\nfor (let i = 0; i < entries.length && !message; i += 1) {\n  const changes = entries[i] && Array.isArray(entries[i].changes) ? entries[i].changes : [];\n  for (let j = 0; j < changes.length; j += 1) {\n    const candidate = changes[j] && changes[j].value ? changes[j].value : null;\n    if (!candidate) continue;\n    const messages = Array.isArray(candidate.messages) ? candidate.messages : [];\n    if (messages.length === 0 || !messages[0]) continue;\n    value = candidate;\n    message = messages[0];\n    break;\n  }\n}\n\nif (!message) {\n  node.warn(\"Ignoring webhook without an inbound message (status updates only)\");\n  return [ack, null, null];\n}\n\nconst metadata = value.metadata || {};\nconst phoneNumberId = metadata.phone_number_id;\nconst senderId = message.from;\nif (!phoneNumberId || !senderId) {\n  node.warn(\"Missing phone_number_id or from\");\n  return [ack, null, null];\n}\n\nconst contacts = Array.isArray(value.contacts) ? value.contacts : [];\nconst senderName = contacts[0] && contacts[0].profile ? contacts[0].profile.name : null;\nconst timestamp = message.timestamp\n  ? new Date(Number(message.timestamp) * 1000).toISOString()\n  : new Date().toISOString();\n\n// WhatsApp Flow completion: forward nfm_reply response_json to Tagly.\nif (message.type === \"interactive\" && message.interactive && message.interactive.type === \"nfm_reply\") {\n  const nfm = message.interactive.nfm_reply || {};\n  const flowReq = {\n    ...msg,\n    url: env.get(\"TAGLY_API_URL\") + \"/api/whatsapp/flow-complete\",\n    headers: {\n      Authorization: \"Bearer \" + relaySecret,\n      \"Content-Type\": \"application/json\"\n    },\n    payload: {\n      channel: \"whatsapp\",\n      channel_account_id: phoneNumberId,\n      sender_id: senderId,\n      sender_name: senderName,\n      message_id: message.id || null,\n      timestamp: timestamp,\n      response_json: nfm.response_json || null,\n      flow_name: nfm.name || null,\n      flow_body: nfm.body || null\n    }\n  };\n  node.warn(\"[relay] flow completion from=\" + senderId + \" phone_number_id=\" + phoneNumberId);\n  return [ack, null, flowReq];\n}\n\nconst labels = {\n  btn_yes: \"Yes\",\n  btn_no: \"No\",\n  cancel: \"Cancel\",\n  pay_now: \"Pay Now\",\n  qty_custom: \"Custom\",\n  qty_1: \"1\",\n  qty_2: \"2\",\n  qty_3: \"3\",\n  qty_4: \"4\",\n  qty_5: \"5\"\n};\n\n// Turns a reply id + visible title into the plain text the AI expects. Ids are\n// preferred because they are stable; titles are the fallback for older sends.\nfunction selectionText(rawId, rawTitle) {\n  const id = String(rawId || \"\").trim();\n  const title = String(rawTitle || \"\").trim();\n  if (!id && !title) return \"\";\n  if (/^qty_\\d+$/.test(id)) return id.slice(4);\n  if (id.indexOf(\"select_product_\") === 0) {\n    return \"Selected: \" + id.slice(\"select_product_\".length);\n  }\n  // A product public id used directly as a row/button id (e.g. \"PRD-002\").\n  if (/^[A-Za-z]{2,6}[-_]\\d+$/.test(id)) return \"Selected: \" + id;\n  if (title) return title;\n  return labels[id] || id;\n}\n\nlet text = \"\";\nlet interactiveId = \"\";\nlet interactiveTitle = \"\";\n\nif (message.type === \"text\" && message.text) {\n  text = String(message.text.body || \"\").trim();\n} else if (message.type === \"interactive\" && message.interactive) {\n  // Reply buttons, list rows and carousel cards all arrive here.\n  const selection =\n    message.interactive.button_reply ||\n    message.interactive.list_reply ||\n    (Array.isArray(message.interactive.button_replies)\n      ? message.interactive.button_replies[0]\n      : null);\n  if (selection) {\n    interactiveId = String(selection.id || \"\").trim();\n    interactiveTitle = String(selection.title || \"\").trim();\n    text = selectionText(interactiveId, interactiveTitle);\n  }\n} else if (message.type === \"button\" && message.button) {\n  // Template/carousel quick replies arrive as type \"button\" with a payload.\n  interactiveId = String(message.button.payload || \"\").trim();\n  interactiveTitle = String(message.button.text || \"\").trim();\n  text = selectionText(interactiveId, interactiveTitle);\n} else if (message.type === \"template\" && message.template) {\n  const replies = Array.isArray(message.template.button_replies)\n    ? message.template.button_replies\n    : [];\n  if (replies[0]) {\n    interactiveId = String(replies[0].payload || replies[0].id || \"\").trim();\n    interactiveTitle = String(replies[0].text || \"\").trim();\n    text = selectionText(interactiveId, interactiveTitle);\n  }\n}\n\nif (!text) {\n  node.warn(\n    \"Ignoring unsupported inbound message type=\" +\n      message.type +\n      \" keys=\" +\n      Object.keys(message).join(\",\")\n  );\n  return [ack, null, null];\n}\n\nif (message.type !== \"text\") {\n  node.warn(\n    \"[relay] tap type=\" +\n      message.type +\n      \" id=\" +\n      (interactiveId || \"-\") +\n      \" title=\" +\n      (interactiveTitle || \"-\") +\n      \" -> \" +\n      text\n  );\n}\n\nconst relay = {\n  ...msg,\n  replyTo: senderId,\n  replyFromNumberId: phoneNumberId,\n  url: env.get(\"TAGLY_API_URL\") + \"/api/channel-message\",\n  headers: {\n    Authorization: \"Bearer \" + relaySecret,\n    \"Content-Type\": \"application/json\"\n  },\n  payload: {\n    channel: \"whatsapp\",\n    channel_account_id: phoneNumberId,\n    sender_id: senderId,\n    sender_name: senderName,\n    message: text,\n    message_type: message.type || \"unknown\",\n    interactive_id: interactiveId || null,\n    interactive_title: interactiveTitle || null,\n    timestamp: timestamp,\n    message_id: message.id || null\n  }\n};\n\nreturn [ack, relay, null];\n",
+    "outputs": 3,
     "timeout": "",
     "noerr": 0,
     "initialize": "",
@@ -84,7 +96,17 @@
     "libs": [],
     "x": 440,
     "y": 220,
-    "wires": [["ack-out"], ["tagly-request"]]
+    "wires": [
+      [
+        "ack-out"
+      ],
+      [
+        "tagly-request"
+      ],
+      [
+        "flow-complete-request"
+      ]
+    ]
   },
   {
     "id": "ack-out",
@@ -115,7 +137,11 @@
     "headers": [],
     "x": 720,
     "y": 280,
-    "wires": [["extract-reply"]]
+    "wires": [
+      [
+        "extract-reply"
+      ]
+    ]
   },
   {
     "id": "extract-reply",
@@ -131,7 +157,11 @@
     "libs": [],
     "x": 1000,
     "y": 280,
-    "wires": [["tenant-creds"]]
+    "wires": [
+      [
+        "tenant-creds"
+      ]
+    ]
   },
   {
     "id": "tenant-creds",
@@ -151,7 +181,11 @@
     "headers": [],
     "x": 1280,
     "y": 280,
-    "wires": [["build-graph"]]
+    "wires": [
+      [
+        "build-graph"
+      ]
+    ]
   },
   {
     "id": "build-graph",
@@ -167,7 +201,11 @@
     "libs": [],
     "x": 1560,
     "y": 280,
-    "wires": [["meta-send"]]
+    "wires": [
+      [
+        "meta-send"
+      ]
+    ]
   },
   {
     "id": "meta-send",
@@ -187,7 +225,11 @@
     "headers": [],
     "x": 1840,
     "y": 280,
-    "wires": [["send-debug"]]
+    "wires": [
+      [
+        "send-debug"
+      ]
+    ]
   },
   {
     "id": "send-debug",
@@ -207,6 +249,47 @@
     "wires": []
   },
   {
+    "id": "flow-complete-request",
+    "type": "http request",
+    "z": "tagly-wa-tab",
+    "name": "POST Tagly /api/whatsapp/flow-complete",
+    "method": "POST",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 720,
+    "y": 360,
+    "wires": [
+      [
+        "flow-complete-debug"
+      ]
+    ]
+  },
+  {
+    "id": "flow-complete-debug",
+    "type": "debug",
+    "z": "tagly-wa-tab",
+    "name": "Flow completion result",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1020,
+    "y": 360,
+    "wires": []
+  },
+  {
     "id": "health-in",
     "type": "http in",
     "z": "tagly-wa-tab",
@@ -217,7 +300,11 @@
     "swaggerDoc": "",
     "x": 150,
     "y": 380,
-    "wires": [["health-fn"]]
+    "wires": [
+      [
+        "health-fn"
+      ]
+    ]
   },
   {
     "id": "health-fn",
@@ -233,7 +320,11 @@
     "libs": [],
     "x": 390,
     "y": 380,
-    "wires": [["health-out"]]
+    "wires": [
+      [
+        "health-out"
+      ]
+    ]
   },
   {
     "id": "health-out",
@@ -255,7 +346,11 @@
     "uncaught": false,
     "x": 150,
     "y": 480,
-    "wires": [["error-debug"]]
+    "wires": [
+      [
+        "error-debug"
+      ]
+    ]
   },
   {
     "id": "error-debug",
@@ -285,7 +380,11 @@
     "swaggerDoc": "",
     "x": 210,
     "y": 580,
-    "wires": [["order-update-fn"]]
+    "wires": [
+      [
+        "order-update-fn"
+      ]
+    ]
   },
   {
     "id": "order-update-fn",
@@ -301,7 +400,14 @@
     "libs": [],
     "x": 500,
     "y": 580,
-    "wires": [["order-update-ack"], ["order-update-creds"]]
+    "wires": [
+      [
+        "order-update-ack"
+      ],
+      [
+        "order-update-creds"
+      ]
+    ]
   },
   {
     "id": "order-update-ack",
@@ -332,7 +438,11 @@
     "headers": [],
     "x": 820,
     "y": 640,
-    "wires": [["order-update-build"]]
+    "wires": [
+      [
+        "order-update-build"
+      ]
+    ]
   },
   {
     "id": "order-update-build",
@@ -348,7 +458,11 @@
     "libs": [],
     "x": 1110,
     "y": 640,
-    "wires": [["order-update-send"]]
+    "wires": [
+      [
+        "order-update-send"
+      ]
+    ]
   },
   {
     "id": "order-update-send",
@@ -368,7 +482,11 @@
     "headers": [],
     "x": 1390,
     "y": 640,
-    "wires": [["order-update-debug"]]
+    "wires": [
+      [
+        "order-update-debug"
+      ]
+    ]
   },
   {
     "id": "order-update-debug",

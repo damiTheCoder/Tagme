@@ -567,10 +567,10 @@ There is no self-serve delete control in the dashboard. A business with `deleted
 One. The business row holds a single `whatsapp_phone_number_id`, `whatsapp_business_account_id` and access token. There is no multi-number manager. Disconnect first to switch numbers. See [Phone number management](/docs/whatsapp-integration/phone-number-management).
 
 **Can Tagly send WhatsApp template messages?**
-No. Message templates are not implemented. Tagly replies through the relay within the customer-service window and cannot re-open a lapsed conversation with a template. See [Message templates](/docs/whatsapp-integration/message-templates).
+Only one. Tagly can provision the Flow Utility template `tagly_order_flow` per WABA and send it for the order-summary Flow when the customer is outside the 24-hour window. There is no general template manager, Marketing template support or broadcast feature. See [Message templates](/docs/whatsapp-integration/message-templates).
 
 **Does Tagly verify Meta webhook signatures?**
-No. `GET /api/webhooks/meta` checks `META_VERIFY_TOKEN`; `POST /api/webhooks/meta` has no signature verification and forwards to the legacy `/api/process-whatsapp`. The relay flow uses the shared secret on `/api/channel-message`. See [Webhooks](/docs/api-reference/webhooks).
+No. `GET /api/webhooks/meta` checks `META_VERIFY_TOKEN`; `POST /api/webhooks/meta` has no signature verification. It forwards text to the legacy `/api/process-whatsapp` and passes Flow `nfm_reply` completions to `handleOrderFlowCompletion`. The relay flow uses the shared secret on `/api/channel-message` and `/api/whatsapp/flow-complete`. See [Webhooks](/docs/api-reference/webhooks).
 
 **Why does the customer not get a reply on WhatsApp?**
 Check the relay's status codes first: `401` is a `TAGLY_SECRET` mismatch, `404` means the number is disconnected or unknown, `429` is the 20-per-minute limit, `502` is an AI failure, and `409` means a duplicate message is still being processed. Delivery of the reply is the relay's job. See [Message delivery problems](/docs/troubleshooting/message-delivery-problems).
@@ -612,10 +612,10 @@ No. There is no refund or reversal endpoint or dashboard control for order payme
 By NGN bank transfer through Bachs. After the customer taps **Pay Now**, a payment card in the chat shows a reserved virtual account number, bank, amount and expiry. Tagly confirms the transfer by Bachs webhook and by polling `GET /api/checkout/order`. See [Payment links](/docs/payments/payment-links).
 
 **How does a voice caller pay?**
-After the call, Tagly sends a Paystack (or Flutterwave fallback) hosted payment link by WhatsApp or Termii SMS. Payments are not reconciled back to the order. See [Order handling](/docs/voice-ai/order-handling).
+After the call, Tagly prepares a Paystack (or Flutterwave fallback) hosted payment link and stores it on the order. If the order Flow is published, the customer receives the `ORDER_SUMMARY` Flow (inside the 24-hour window) or the `tagly_order_flow` template (outside it); tapping **Complete Order** sends a WhatsApp **Pay Now** URL button. If the Flow is unavailable, Tagly falls back to a text summary by WhatsApp or Termii SMS. Payments are not reconciled back to the order. See [Order handling](/docs/voice-ai/order-handling).
 
 **How does a WhatsApp customer pay?**
-WhatsApp orders are saved as pending orders for the owner to follow up. The relay flow does not generate a payment link or bank details; the legacy `/api/process-whatsapp` `pay_now` reply "Payment link coming soon. Thank you!" is a placeholder, not a payment. See [Sending payment links](/docs/payments/sending-payment-links).
+Orders created by the WhatsApp chat assistant are saved as pending orders for the owner to follow up; that relay flow does not generate a payment link or bank details. The legacy `/api/process-whatsapp` `pay_now` reply "Payment link coming soon. Thank you!" is a placeholder, not a payment. Voice orders delivered by WhatsApp use the order-summary Flow and **Pay Now** URL button instead. See [Sending payment links](/docs/payments/sending-payment-links).
 
 **Are Paystack and Flutterwave payments confirmed automatically?**
 No. Tagly creates hosted links but has no verification call, callback route or webhook for either provider. Confirm payments in their dashboards and update the order manually. See [Paystack integration](/docs/payments/paystack-integration) and [Flutterwave integration](/docs/payments/flutterwave-integration).
